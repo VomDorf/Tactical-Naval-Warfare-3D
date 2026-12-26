@@ -5,6 +5,7 @@ import {
   isWithinBounds,
   type BattleRealtimeEvent,
   type Coord,
+  type I18nParams,
   type ShotResultKind,
   type SunkShipDto,
   type SupplyCrateReward
@@ -68,6 +69,8 @@ export function appendBattleLog(
     coord?: Coord;
     result?: ShotResultKind;
     message: string;
+    i18nKey?: string;
+    i18nParams?: I18nParams;
   }
 ): void {
   state.battleLog.push({
@@ -129,7 +132,9 @@ export function resolveCellImpact(
       message:
         crate.reward === 'energy_boost'
           ? `${attacker.name} birgt eine Versorgungskiste bei ${formatCoord(coord)} (+${crate.amount} Energie)!`
-          : `${attacker.name} birgt eine Versorgungskiste bei ${formatCoord(coord)} (+${crate.amount} Extra-Schuss)!`
+          : `${attacker.name} birgt eine Versorgungskiste bei ${formatCoord(coord)} (+${crate.amount} Extra-Schuss)!`,
+      i18nKey: crate.reward === 'energy_boost' ? 'log.crateEnergy' : 'log.crateExtraShot',
+      i18nParams: { player: attacker.name, coord: formatCoord(coord), amount: crate.amount }
     });
 
     events.push({
@@ -195,7 +200,9 @@ export function resolveCellImpact(
       targetId: targetBoard.ownerId,
       coord: { ...coord },
       result: 'mine_triggered',
-      message: `${attacker.name} löst eine versteckte Seemine bei ${formatCoord(coord)} aus (−${drained} Energie)!`
+      message: `${attacker.name} löst eine versteckte Seemine bei ${formatCoord(coord)} aus (−${drained} Energie)!`,
+      i18nKey: 'log.mineTriggered',
+      i18nParams: { player: attacker.name, coord: formatCoord(coord), drained }
     });
 
     events.push({
@@ -258,7 +265,9 @@ export function resolveCellImpact(
       targetId: targetBoard.ownerId,
       coord: { ...coord },
       result: 'hit',
-      message: `${attacker.name} erzielt TREFFER auf ${formatCoord(coord)}!`
+      message: `${attacker.name} erzielt TREFFER auf ${formatCoord(coord)}!`,
+      i18nKey: 'log.shotHit',
+      i18nParams: { player: attacker.name, coord: formatCoord(coord) }
     });
 
     events.push({
@@ -313,7 +322,9 @@ export function resolveCellImpact(
       targetId: targetBoard.ownerId,
       coord: { ...coord },
       result: 'miss',
-      message: `${attacker.name} feuert auf ${formatCoord(coord)} — Fehlschuss.`
+      message: `${attacker.name} feuert auf ${formatCoord(coord)} — Fehlschuss.`,
+      i18nKey: 'log.shotMiss',
+      i18nParams: { player: attacker.name, coord: formatCoord(coord) }
     });
 
     if (opts.emitShotFiredEvent) {
@@ -358,7 +369,9 @@ export function resolveCellImpact(
       targetId: hitShip.ownerId,
       coord: { ...coord },
       result: 'shield_absorbed',
-      message: `${shipOwner.name}s Flaggschiff-Panzerung absorbiert den Treffer bei ${formatCoord(coord)}!`
+      message: `${shipOwner.name}s Flaggschiff-Panzerung absorbiert den Treffer bei ${formatCoord(coord)}!`,
+      i18nKey: 'log.shieldAbsorbed',
+      i18nParams: { owner: shipOwner.name, coord: formatCoord(coord) }
     });
 
     events.push({
@@ -435,7 +448,15 @@ export function resolveCellImpact(
       targetId: hitShip.ownerId,
       coord: { ...coord },
       result: 'sunk',
-      message: `${attacker.name} trifft ${formatCoord(coord)} und VERSENKT ${ownerName}s ${hitShip.name} (${hitShip.length})!`
+      message: `${attacker.name} trifft ${formatCoord(coord)} und VERSENKT ${ownerName}s ${hitShip.name} (${hitShip.length})!`,
+      i18nKey: 'log.shotSunk',
+      i18nParams: {
+        player: attacker.name,
+        coord: formatCoord(coord),
+        owner: ownerName,
+        ship: hitShip.templateId,
+        length: hitShip.length
+      }
     });
 
     // Valkyrie Passive: sunk enemy ships auto-reveal all 8-way neighboring water cells!
@@ -505,7 +526,9 @@ export function resolveCellImpact(
         kind: 'elimination',
         actorId: attacker.id,
         targetId: shipOwner.id,
-        message: `${shipOwner.name}s gesamte Flotte wurde vernichtet!`
+        message: `${shipOwner.name}s gesamte Flotte wurde vernichtet!`,
+        i18nKey: 'log.playerEliminated',
+        i18nParams: { player: shipOwner.name }
       });
     }
   } else {
@@ -524,7 +547,9 @@ export function resolveCellImpact(
       targetId: hitShip.ownerId,
       coord: { ...coord },
       result: 'hit',
-      message: `${attacker.name} erzielt TREFFER auf ${formatCoord(coord)}!`
+      message: `${attacker.name} erzielt TREFFER auf ${formatCoord(coord)}!`,
+      i18nKey: 'log.shotHit',
+      i18nParams: { player: attacker.name, coord: formatCoord(coord) }
     });
   }
 

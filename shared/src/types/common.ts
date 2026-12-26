@@ -91,6 +91,8 @@ export interface RemainingShipSummary {
   isFlagship?: boolean;
 }
 
+export type I18nParams = Record<string, string | number | undefined>;
+
 export type ErrorCode =
   | 'INVALID_PAYLOAD'
   | 'INVALID_PHASE'

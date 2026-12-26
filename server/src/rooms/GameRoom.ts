@@ -37,6 +37,7 @@ import {
   type DeploymentZoneDto,
   type ErrorCode,
   type GameModeConfig,
+  type I18nParams,
   type LobbyConfigUpdatePayload,
   type MapPingDto,
   type MapPingKind,
@@ -65,7 +66,7 @@ import { sanitizeStateForPlayer } from '../engine/sanitizer.js';
 
 export type RoomOpResult<T = undefined> =
   | { ok: true; data: T }
-  | { ok: false; code: ErrorCode; message: string };
+  | { ok: false; code: ErrorCode; message: string; i18nKey?: string; i18nParams?: I18nParams };
 
 export interface GameRoomCallbacks {
   sendStateToSocket: (socketId: string, state: SanitizedRoomState) => void;
@@ -75,7 +76,7 @@ export interface GameRoomCallbacks {
   broadcastEventToRoom: (roomCode: string, event: BattleRealtimeEvent) => void;
   broadcastNoticeToRoom: (
     roomCode: string,
-    notice: { level: 'info' | 'warn'; message: string }
+    notice: { level: 'info' | 'warn'; message: string; i18nKey?: string; i18nParams?: I18nParams }
   ) => void;
   onParticipantDetached: (participantId: string) => void;
   onLobbyChanged: () => void;
@@ -644,7 +645,9 @@ export class GameRoom {
       if (wasDisconnected && socketId) {
         this.callbacks.broadcastNoticeToRoom(this.state.roomCode, {
           level: 'info',
-          message: `${player.name} hat die Verbindung wiederhergestellt.`
+          message: `${player.name} hat die Verbindung wiederhergestellt.`,
+          i18nKey: 'notice.playerReconnected',
+          i18nParams: { player: player.name }
         });
       }
       this.syncAllParticipants();
@@ -683,7 +686,9 @@ export class GameRoom {
 
       this.callbacks.broadcastNoticeToRoom(this.state.roomCode, {
         level: 'warn',
-        message: `${player.name} hat die Verbindung verloren (${Math.round(this.reconnectGraceMs / 1000)}s Reconnect-Fenster).`
+        message: `${player.name} hat die Verbindung verloren (${Math.round(this.reconnectGraceMs / 1000)}s Reconnect-Fenster).`,
+        i18nKey: 'notice.playerDisconnected',
+        i18nParams: { player: player.name, seconds: Math.round(this.reconnectGraceMs / 1000) }
       });
 
       this.clearReconnectTimer(participantId);

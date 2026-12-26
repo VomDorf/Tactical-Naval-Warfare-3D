@@ -117,7 +117,11 @@ export const IroncladCommander: ServerCommanderDefinition = {
       ok: true,
       repairedCoord: { ...coord },
       publicLogMessage: `${player.name} führt eine Notfall-Reparatur bei ${formatCoord(coord)} durch — Segment wieder intakt!`,
+      publicLogKey: 'log.abilityRepair',
+      publicLogParams: { player: player.name, coord: formatCoord(coord) },
       casterSummary: `Notfall-Reparatur abgeschlossen: ${ship.name} bei ${formatCoord(coord)} repariert.`,
+      casterSummaryKey: 'summary.abilityRepair',
+      casterSummaryParams: { ship: ship.templateId, coord: formatCoord(coord) },
       extraEvents: [repairEvent]
     };
   }
@@ -259,7 +263,11 @@ export const ValkyrieCommander: ServerCommanderDefinition = {
         ok: true,
         intelZone,
         publicLogMessage: `${player.name}s Sonar-Sweep über ${sectorLabel} wurde durch ein ECM-Störfeld blockiert!`,
+        publicLogKey: 'log.abilitySonarJammed',
+        publicLogParams: { player: player.name, sector: sectorLabel },
         casterSummary: `Sonar-Sweep [${sectorLabel}] GESTÖRT — ECM-Interferenz verhindert Auswertung.`,
+        casterSummaryKey: 'summary.abilitySonarJammed',
+        casterSummaryParams: { sector: sectorLabel },
         extraEvents
       };
     }
@@ -303,7 +311,11 @@ export const ValkyrieCommander: ServerCommanderDefinition = {
       ok: true,
       intelZone,
       publicLogMessage: `${player.name} führt einen 3×3-Sonar-Sweep über Sektor ${sectorLabel} durch.`,
+      publicLogKey: 'log.abilitySonar',
+      publicLogParams: { player: player.name, sector: sectorLabel },
       casterSummary: `3×3-Sonar-Sweep [${sectorLabel}]: ${detectedSegments} ungetroffene(s) Schiffssegment(e) geortet.`,
+      casterSummaryKey: 'summary.abilitySonar',
+      casterSummaryParams: { sector: sectorLabel, count: detectedSegments },
       extraEvents
     };
   }
@@ -433,7 +445,11 @@ export const KrakenCommander: ServerCommanderDefinition = {
       ok: true,
       salvoImpacts: impacts,
       publicLogMessage: `${player.name} feuert eine 5-Felder-Kreuz-Streusalve auf ${formatCoord(center)} (${hitCount} Treffer)!`,
+      publicLogKey: 'log.abilityCrossSalvo',
+      publicLogParams: { player: player.name, coord: formatCoord(center), hits: hitCount },
       casterSummary: `Kreuz-Streusalve bei ${formatCoord(center)}: ${hitCount}/${impacts.length} Treffer erzielt.`,
+      casterSummaryKey: 'summary.abilityCrossSalvo',
+      casterSummaryParams: { coord: formatCoord(center), hits: hitCount, total: impacts.length },
       extraEvents
     };
   }
@@ -557,7 +573,11 @@ export const MirageCommander: ServerCommanderDefinition = {
       ok: true,
       relocatedShipTemplateId: ship.templateId,
       publicLogMessage: `${player.name} führt ein Ausweichmanöver durch — unbekannte Schiffsbewegung geortet!`,
+      publicLogKey: 'log.abilityRelocate',
+      publicLogParams: { player: player.name },
       casterSummary: `Ausweichmanöver: ${ship.name} nach ${formatCoord(newOrigin)} verlegt.`,
+      casterSummaryKey: 'summary.abilityRelocate',
+      casterSummaryParams: { ship: ship.templateId, coord: formatCoord(newOrigin) },
       extraEvents: [relocateEvent]
     };
   }
@@ -634,7 +654,11 @@ export const AegisCommander: ServerCommanderDefinition = {
       ok: true,
       minePlaced: true,
       publicLogMessage: `${player.name} hat eine versteckte Seemine scharf geschaltet!`,
-      casterSummary: `Versteckte Seemine bei ${formatCoord(coord)} scharf geschaltet.`
+      publicLogKey: 'log.abilityMine',
+      publicLogParams: { player: player.name },
+      casterSummary: `Versteckte Seemine bei ${formatCoord(coord)} scharf geschaltet.`,
+      casterSummaryKey: 'summary.abilityMine',
+      casterSummaryParams: { coord: formatCoord(coord) }
     };
   }
 };

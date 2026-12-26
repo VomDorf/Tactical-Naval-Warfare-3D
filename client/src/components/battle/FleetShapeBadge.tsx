@@ -7,6 +7,7 @@ import {
   type RelativeCell,
   type RemainingShipSummary
 } from '@schiffe/shared';
+import { useI18n } from '../../i18n/LanguageContext.js';
 
 export interface FleetShapeHudProps {
   label: string;
@@ -82,6 +83,7 @@ export function FleetShapeHud({
   commanderId,
   ownShips
 }: FleetShapeHudProps) {
+  const { t, tShip } = useI18n();
   const fleetTemplates = getFleetForPlayer(modeConfig, commanderId);
   const templateById = new Map(fleetTemplates.map((t) => [t.id, t]));
   const placedById = new Map((ownShips ?? []).map((s) => [s.templateId, s]));
@@ -103,13 +105,20 @@ export function FleetShapeHud({
           const { cols, rows, cells } = getShipShapeCells(ship, tmpl?.cells, placed);
           const dmgCount = placed ? placed.hits.length : 0;
 
+          const localizedName = tShip(ship.templateId, ship.name);
+          const tooltip = `${t('fleet.tooltipBase', { name: localizedName, length: ship.length })}${
+            ship.isSunk
+              ? t('fleet.tooltipSunk')
+              : dmgCount > 0
+                ? t('fleet.tooltipDamaged', { damaged: dmgCount, length: ship.length })
+                : ''
+          }`;
+
           return (
             <div
               key={ship.templateId}
               className={`fleet-shape-card ${ship.isSunk ? 'is-sunk' : dmgCount > 0 ? 'is-damaged' : 'is-intact'}`}
-              title={`${ship.name} (${ship.length} Felder)${
-                ship.isSunk ? ' — Versenkt' : dmgCount > 0 ? ` — ${dmgCount}/${ship.length} beschädigt` : ''
-              }`}
+              title={tooltip}
             >
               <div
                 className="fleet-shape-grid"

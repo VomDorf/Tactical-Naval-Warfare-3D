@@ -6,6 +6,7 @@ import {
   type ChatScope
 } from '@schiffe/shared';
 import { soundEngine } from '../../audio/index.js';
+import { useI18n } from '../../i18n/LanguageContext.js';
 
 export interface CombatLogProps {
   entries?: ReadonlyArray<BattleLogEntry>;
@@ -33,6 +34,7 @@ export function CombatLog({
   variant = 'overlay',
   defaultCollapsed = true
 }: CombatLogProps) {
+  const { t, tDynamic } = useI18n();
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const hasBattleLog = entries.length > 0 || variant === 'overlay';
@@ -106,7 +108,7 @@ export function CombatLog({
           type="button"
           className={`chat-fab-btn ${unreadCount > 0 ? 'has-unread' : ''}`}
           onClick={handleOpen}
-          title="Chat & Gefechtslog öffnen"
+          title={t('chat.openTitle')}
         >
           <span className="chat-fab-label">Chat</span>
           {unreadCount > 0 && (
@@ -135,7 +137,7 @@ export function CombatLog({
               setUnreadCount(0);
             }}
           >
-            Chat ({chatMessages.length})
+            {t('chat.tabChat', { count: chatMessages.length })}
           </button>
           {hasBattleLog && (
             <button
@@ -146,7 +148,7 @@ export function CombatLog({
                 setActiveTab('log');
               }}
             >
-              Gefechtslog ({entries.length})
+              {t('chat.tabLog', { count: entries.length })}
             </button>
           )}
         </div>
@@ -156,8 +158,8 @@ export function CombatLog({
             type="button"
             className="chat-collapse-btn"
             onClick={handleClose}
-            aria-label="Chat einklappen"
-            title="Einklappen"
+            aria-label={t('chat.collapseAria')}
+            title={t('chat.collapseTitle')}
           >
             −
           </button>
@@ -167,31 +169,37 @@ export function CombatLog({
       <div ref={scrollRef} className="chat-feed">
         {activeTab === 'chat' ? (
           chatMessages.length === 0 ? (
-            <div className="chat-empty">Noch keine Nachrichten im Raum.</div>
+            <div className="chat-empty">{t('chat.emptyChat')}</div>
           ) : (
             chatMessages.map((msg) => (
               <div key={msg.id} className={`chat-line scope-${msg.scope}`}>
                 <span className="chat-time">
                   {formatChatTime(msg.timestamp)}
-                  {msg.scope === 'team' ? ' · Team' : ''}
+                  {msg.scope === 'team' ? t('chat.teamTag') : ''}
                 </span>
                 <span className="chat-body">
                   <strong style={{ color: msg.accentColor }}>{msg.senderName}</strong>
-                  {msg.senderRole === 'spectator' ? ' (Zuschauer)' : ''}: {msg.text}
+                  {msg.senderRole === 'spectator' ? t('chat.spectatorSuffix') : ''}: {msg.text}
                 </span>
               </div>
             ))
           )
         ) : entries.length === 0 ? (
-          <div className="chat-empty">Noch keine Gefechtseinträge.</div>
+          <div className="chat-empty">{t('chat.emptyLog')}</div>
         ) : (
           entries.map((entry) => (
             <div
               key={entry.id}
               className={`log-entry kind-${entry.kind} ${entry.result ? `res-${entry.result}` : ''}`}
             >
-              <span className="log-turn">Z{String(entry.turn).padStart(2, '0')}</span>
-              <span className="log-text">{entry.message}</span>
+              <span className="log-turn">
+                {t('chat.turnPrefix', { turn: String(entry.turn).padStart(2, '0') })}
+              </span>
+              <span className="log-text">
+                {entry.i18nKey
+                  ? tDynamic(entry.i18nKey, entry.i18nParams, entry.message)
+                  : entry.message}
+              </span>
             </div>
           ))
         )}
@@ -200,20 +208,20 @@ export function CombatLog({
       {canSendChat && (
         <form className="chat-composer" onSubmit={handleSubmit}>
           {teamsEnabled && (
-            <div className="chat-scope-switch" role="group" aria-label="Chat-Empfänger">
+            <div className="chat-scope-switch" role="group" aria-label={t('chat.scopeAria')}>
               <button
                 type="button"
                 className={`scope-btn ${chatScope === 'all' ? 'is-active' : ''}`}
                 onClick={() => setChatScope('all')}
               >
-                Alle
+                {t('chat.scopeAll')}
               </button>
               <button
                 type="button"
                 className={`scope-btn ${chatScope === 'team' ? 'is-active' : ''}`}
                 onClick={() => setChatScope('team')}
               >
-                Team
+                {t('chat.scopeTeam')}
               </button>
             </div>
           )}
@@ -225,8 +233,8 @@ export function CombatLog({
             maxLength={CHAT_MAX_LENGTH}
             placeholder={
               teamsEnabled && chatScope === 'team'
-                ? 'An Team schreiben...'
-                : 'Nachricht schreiben...'
+                ? t('chat.placeholderTeam')
+                : t('chat.placeholderAll')
             }
             onChange={(e) => setDraft(e.target.value)}
           />
@@ -235,7 +243,7 @@ export function CombatLog({
             className="chat-send-btn"
             disabled={sending || draft.trim().length === 0}
           >
-            Senden
+            {t('chat.send')}
           </button>
         </form>
       )}

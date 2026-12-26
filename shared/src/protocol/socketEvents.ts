@@ -6,6 +6,7 @@ import type {
 import type {
   Coord,
   ErrorCode,
+  I18nParams,
   Orientation,
   ShipPlacementInput
 } from '../types/common.js';
@@ -33,7 +34,7 @@ import type {
 
 export type AckResponse<T = undefined> =
   | { ok: true; data: T }
-  | { ok: false; code: ErrorCode; message: string };
+  | { ok: false; code: ErrorCode; message: string; i18nKey?: string; i18nParams?: I18nParams };
 
 export interface LobbyConfigUpdatePayload {
   modeId?: GameModeId;
@@ -161,7 +162,12 @@ export interface ServerToClientEvents {
   'battle:event': (event: BattleRealtimeEvent) => void;
   'comms:ping': (ping: MapPingDto) => void;
   'chat:message': (message: ChatMessageDto) => void;
-  'room:notice': (notice: { level: 'info' | 'warn'; message: string }) => void;
+  'room:notice': (notice: {
+    level: 'info' | 'warn';
+    message: string;
+    i18nKey?: string;
+    i18nParams?: I18nParams;
+  }) => void;
 }
 
 export interface InterServerEvents {}

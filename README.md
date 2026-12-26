@@ -28,6 +28,7 @@
 - **Smart Hunt-and-Target AI Bots** — Play solo or fill open 2v2 / Battle Royale slots with AI opponents that use commander abilities and human-paced turn timing.
 - **Spectators, Reconnect & Team Comms** — Fog-of-war-safe spectator mode, seamless session reconnection, tactical map pings, and team/all room chat.
 - **Single-Port Docker Deployment** — Runs on one port (`4112`, bound to `127.0.0.1`) with built-in healthcheck, subpath support (`BASE_PATH`), and zero external database requirements.
+- **Bilingual UI (English & German, auto-detected)** — Automatically detects browser language with a live `DE | EN` toggle in the header and full localization of lobby, commanders, combat HUD, and server feedback.
 
 ---
 

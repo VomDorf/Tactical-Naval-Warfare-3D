@@ -1,5 +1,7 @@
 import { useEffect, useId, useState } from 'react';
 import { COMMANDER_BY_ID, type CommanderId } from '@schiffe/shared';
+import { useI18n } from '../../i18n/LanguageContext.js';
+import type { TranslationKey } from '../../i18n/index.js';
 
 export interface CommanderPortraitProps {
   commanderId: CommanderId;
@@ -23,9 +25,11 @@ export function CommanderPortrait({
   eliminated = false,
   className = ''
 }: CommanderPortraitProps) {
+  const { t } = useI18n();
   const uid = useId().replace(/:/g, '');
   const [imgFailed, setImgFailed] = useState(false);
   const meta = COMMANDER_BY_ID[commanderId];
+  const localizedName = meta ? t(`cmd.${commanderId}.name` as TranslationKey) : commanderId;
   const accent = meta?.accentColor ?? '#38bdf8';
   const px = SIZE_PX[size];
   const portraitSrc = `${import.meta.env.BASE_URL}portraits/${commanderId}.jpeg`;
@@ -45,12 +49,12 @@ export function CommanderPortrait({
           ? `0 0 14px ${accent}88, 0 4px 14px rgba(0, 0, 0, 0.55)`
           : undefined
       }}
-      title={meta ? `${meta.name} (${meta.codename})` : commanderId}
+      title={meta ? `${localizedName} (${meta.codename})` : commanderId}
     >
       {!imgFailed ? (
         <img
           src={portraitSrc}
-          alt={meta ? `${meta.name} (${meta.codename})` : commanderId}
+          alt={meta ? `${localizedName} (${meta.codename})` : commanderId}
           width={px}
           height={px}
           className="cmd-portrait-img object-cover object-top"

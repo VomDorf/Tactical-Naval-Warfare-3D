@@ -28,6 +28,8 @@ import {
   type ShotOutcomeDto
 } from '@schiffe/shared';
 import { soundEngine } from '../../audio/index.js';
+import { useI18n } from '../../i18n/LanguageContext.js';
+import type { TranslationKey } from '../../i18n/index.js';
 import type { TimestampedBattleEvent } from '../../state/useGameStore.js';
 import {
   BoardViewport,
@@ -78,12 +80,12 @@ const CLOUD_PHASE3_DESCENT_MS = 1050;
 const CLOUD_PHASE4_SETTLE_MS = 350;
 const INITIAL_OWN_ARRIVAL_BUFFER_MS = 350; // Calm buffer when battle opens directly on own board
 
-const PING_KIND_OPTIONS: Array<{ kind: MapPingKind; label: string }> = [
-  { kind: 'attack', label: 'Angriff' },
-  { kind: 'defend', label: 'Schutz' },
-  { kind: 'danger', label: 'Gefahr' },
-  { kind: 'intel', label: 'Sonar' },
-  { kind: 'assist', label: 'Hilfe' }
+const PING_KIND_OPTIONS: Array<{ kind: MapPingKind; key: TranslationKey }> = [
+  { kind: 'attack', key: 'ping.attack' },
+  { kind: 'defend', key: 'ping.defend' },
+  { kind: 'danger', key: 'ping.danger' },
+  { kind: 'intel', key: 'ping.intel' },
+  { kind: 'assist', key: 'ping.assist' }
 ];
 
 interface TacticalBannerState {
@@ -116,6 +118,7 @@ export function BattleView({
   onReturnToLobby,
   onEnemyGateChange
 }: BattleViewProps) {
+  const { t, tShip } = useI18n();
   const [abilityMode, setAbilityMode] = useState(false);
   const [relocateShipId, setRelocateShipId] = useState<string | null>(null);
   const [relocateOrientation, setRelocateOrientation] = useState<Orientation>(0);
@@ -522,18 +525,18 @@ export function BattleView({
 
     const title =
       nextView === 'target'
-        ? 'DEIN ZUG'
+        ? t('battle.cloudYourTurn')
         : isAllyTurn
-          ? 'VERBÜNDETER AM ZUG'
-          : 'GEGNER IST AM ZUG';
+          ? t('battle.cloudAllyTurn')
+          : t('battle.cloudEnemyTurn');
     const subtitle =
       nextView === 'target'
         ? activeEnemyPlayer?.name
-          ? `Zielgebiet · ${activeEnemyPlayer.name}`
-          : 'Zielgebiet'
+          ? t('battle.cloudTargetSubNamed', { name: activeEnemyPlayer.name })
+          : t('battle.cloudTargetSub')
         : isAllyTurn && activeTurnPlayer
-          ? `${activeTurnPlayer.name} · Eigene Flotte`
-          : 'Eigene Flotte';
+          ? t('battle.cloudAllySub', { name: activeTurnPlayer.name })
+          : t('battle.cloudOwnSub');
 
     cloudSeqRef.current += 1;
     const transitionId = cloudSeqRef.current;
@@ -674,29 +677,31 @@ export function BattleView({
       if (ev.result === 'sunk') {
         next = {
           id: latest.id,
-          headline: 'Schiff versenkt',
-          subline: ev.sunkShip ? `${ev.sunkShip.name} (${ev.sunkShip.shipClass})` : undefined,
+          headline: t('battle.calloutSunk'),
+          subline: ev.sunkShip
+            ? `${tShip(ev.sunkShip.templateId, ev.sunkShip.name)} (${ev.sunkShip.shipClass})`
+            : undefined,
           tone: 'sunk'
         };
       } else if (ev.result === 'hit') {
         next = {
           id: latest.id,
-          headline: 'Treffer',
-          subline: `Koordinate ${formatCoord(ev.coord)}`,
+          headline: t('battle.calloutHit'),
+          subline: t('battle.calloutCoord', { coord: formatCoord(ev.coord) }),
           tone: 'hit'
         };
       } else if (ev.result === 'shield_absorbed') {
         next = {
           id: latest.id,
-          headline: 'Panzerung hält stand',
-          subline: 'Flaggschiff-Schild hat den Treffer abgewehrt',
+          headline: t('battle.calloutShield'),
+          subline: t('battle.calloutShieldSub'),
           tone: 'shield'
         };
       } else if (ev.result === 'mine_triggered') {
         next = {
           id: latest.id,
-          headline: 'Seemine ausgelöst',
-          subline: `Detonation auf ${formatCoord(ev.coord)}`,
+          headline: t('battle.calloutMine'),
+          subline: t('battle.calloutMineSub', { coord: formatCoord(ev.coord) }),
           tone: 'mine'
         };
       }
@@ -705,43 +710,50 @@ export function BattleView({
       const hits = ev.impacts.filter((i) => i.result === 'hit' || i.result === 'sunk').length;
       next = {
         id: latest.id,
-        headline: anySunk ? 'Streusalve — Versenkt' : 'Kreuz-Streusalve',
-        subline: `${hits} Treffer im Zielsektor`,
+        headline: anySunk ? t('battle.calloutSalvoSunk') : t('battle.calloutSalvo'),
+        subline: t('battle.calloutSalvoSub', { hits }),
         tone: anySunk ? 'sunk' : 'ability'
       };
     } else if (ev.type === 'shield_absorbed') {
       next = {
         id: latest.id,
-        headline: 'Panzerung abgewehrt',
-        subline: `Flaggschiff-Schild auf ${formatCoord(ev.coord)}`,
+        headline: t('battle.calloutShield'),
+        subline: t('battle.calloutShieldCoord', { coord: formatCoord(ev.coord) }),
         tone: 'shield'
       };
     } else if (ev.type === 'ship_repaired') {
       const coordLabel = formatCoord(ev.coord);
+      const localizedShipName = ev.shipName
+        ? tShip(ev.shipTemplateId, ev.shipName)
+        : undefined;
       next = {
         id: latest.id,
-        headline: `IRONCLAD REPARIERT SEGMENT ${coordLabel}!`,
-        subline: ev.shipName
-          ? `${ev.shipName} — Segment wiederhergestellt (erneut beschießbar)`
-          : 'Panzerung wiederhergestellt — Segment erneut beschießbar',
+        headline: t('battle.calloutRepair', { coord: coordLabel }),
+        subline: localizedShipName
+          ? t('battle.calloutRepairShip', { ship: localizedShipName })
+          : t('battle.calloutRepairGeneric'),
         tone: 'repair'
       };
     } else if (ev.type === 'flank_attack_unlocked') {
       const flankerName =
-        room.players.find((p) => p.id === ev.flankingPlayerId)?.name ?? 'Verbündeter';
+        room.players.find((p) => p.id === ev.flankingPlayerId)?.name ?? t('battle.allyFallback');
       const targetName =
-        room.players.find((p) => p.id === ev.targetPlayerId)?.name ?? 'Gegner';
+        room.players.find((p) => p.id === ev.targetPlayerId)?.name ?? t('battle.enemyFallback');
       next = {
         id: latest.id,
-        headline: 'Flankenangriff!',
-        subline: `${flankerName} unterstützt jetzt gegen ${targetName}!`,
+        headline: t('battle.calloutFlank'),
+        subline: t('battle.calloutFlankSub', { flanker: flankerName, target: targetName }),
         tone: 'ability'
       };
     } else if (ev.type === 'ability_triggered') {
+      const caster = room.players.find((p) => p.id === ev.casterId);
+      const abilityTitle = caster
+        ? t(`cmd.${caster.commander.commanderId}.abilityName` as TranslationKey)
+        : ev.abilityName;
       next = {
         id: latest.id,
-        headline: ev.abilityName,
-        subline: 'Fähigkeit aktiviert',
+        headline: abilityTitle,
+        subline: t('battle.calloutAbilitySub'),
         tone: 'ability'
       };
     }
@@ -1123,21 +1135,19 @@ export function BattleView({
     if (!abilityMode || !activeAbility) return null;
     switch (activeAbility.id) {
       case 'emergency_repair':
-        return 'Notfall-Reparatur: Beschädigtes eigenes Segment anklicken';
+        return t('battle.instRepair');
       case 'sonar_sweep':
-        return '3×3-Sonar: Zielzentrum auf der Feindkarte wählen';
+        return t('battle.instSonar');
       case 'cross_salvo':
-        return 'Kreuz-Streusalve: Zielzentrum für 5-Felder-Salve wählen';
+        return t('battle.instSalvo');
       case 'evasive_maneuver':
-        return relocateShipId
-          ? 'Ausweichmanöver (2/2): Ziel wählen · [R]/Rechtsklick dreht'
-          : 'Ausweichmanöver (1/2): Unbeschädigtes eigenes Schiff wählen';
+        return relocateShipId ? t('battle.instRelocate2') : t('battle.instRelocate1');
       case 'sea_mine':
-        return 'Seemine: Freies eigenes Wasserfeld anklicken';
+        return t('battle.instMine');
       default:
         return activeAbility.description;
     }
-  }, [abilityMode, activeAbility, relocateShipId]);
+  }, [abilityMode, activeAbility, relocateShipId, t]);
 
   const energyPct = me
     ? Math.min(100, Math.round((me.commander.energy / Math.max(1, me.commander.maxEnergy)) * 100))
@@ -1196,36 +1206,45 @@ export function BattleView({
   );
 
   const perspectiveLabel = isSharedBoard
-    ? `Battle Royale · ${displayedBoard?.width ?? 18}×${displayedBoard?.height ?? 18}`
+    ? t('battle.perspectiveBr', {
+        width: displayedBoard?.width ?? 18,
+        height: displayedBoard?.height ?? 18
+      })
     : activeView === 'target'
-      ? `Zielgebiet · ${activeEnemyPlayer?.name ?? 'Gegner'}`
+      ? t('battle.perspectiveTarget', {
+          name: activeEnemyPlayer?.name ?? t('battle.enemyFallback')
+        })
       : activeFriendlyPlayer?.id === room.viewerId
-        ? 'Eigene Flotte'
-        : `Verbündeter · ${activeFriendlyPlayer?.name ?? ''}`;
+        ? t('battle.perspectiveOwn')
+        : t('battle.perspectiveAlly', { name: activeFriendlyPlayer?.name ?? '' });
 
   const turnRhythmLabel = useMemo(() => {
     if (isSpectator) {
-      return `Am Zug: ${activeTurnPlayer?.name ?? '...'}${room.botThinking ? ' (zielt…)' : ''}`;
+      return room.botThinking
+        ? t('battle.rhythmSpectatorAiming', { name: activeTurnPlayer?.name ?? '...' })
+        : t('battle.rhythmSpectator', { name: activeTurnPlayer?.name ?? '...' });
     }
     if (cloudTransition) {
       return cloudTransition.title;
     }
     if (holdActive) {
       if (holdReason === 'repair') {
-        return 'Ironclad-Reparatur läuft…';
+        return t('battle.rhythmRepair');
       }
       if (holdReason === 'enemy_sunk') {
-        return isMyTurn ? 'Einschlag! Schiff versenkt — Dein Zug folgt…' : 'Einschlag! Schiff versenkt…';
+        return isMyTurn ? t('battle.rhythmEnemySunkNext') : t('battle.rhythmEnemySunk');
       }
       if (holdReason === 'enemy_impact') {
-        return isMyTurn ? 'Einschlag! — Dein Zug folgt…' : 'Einschlag! Gegner bleibt am Zug…';
+        return isMyTurn ? t('battle.rhythmEnemyImpactNext') : t('battle.rhythmEnemyImpact');
       }
-      return 'Einschlag ausgewertet…';
+      return t('battle.rhythmEvaluating');
     }
     if (isMyTurn) {
-      return abilityInstruction ?? 'Dein Zug — Zielkoordinate wählen';
+      return abilityInstruction ?? t('battle.rhythmYourTurn');
     }
-    return `${activeTurnPlayer?.name ?? 'Gegner'} zielt…`;
+    return t('battle.rhythmEnemyAiming', {
+      name: activeTurnPlayer?.name ?? t('battle.enemyFallback')
+    });
   }, [
     abilityInstruction,
     activeTurnPlayer?.name,
@@ -1234,7 +1253,8 @@ export function BattleView({
     holdReason,
     isMyTurn,
     isSpectator,
-    room.botThinking
+    room.botThinking,
+    t
   ]);
 
   return (
@@ -1318,10 +1338,14 @@ export function BattleView({
               <div className="hud-versus-info">
                 <div className="hud-versus-name">
                   {leftHeroPlayer.name}
-                  {leftHeroPlayer.id === room.viewerId && <span className="hud-you-tag">Du</span>}
+                  {leftHeroPlayer.id === room.viewerId && (
+                    <span className="hud-you-tag">{t('staging.youTagLower')}</span>
+                  )}
                 </div>
                 <div className="hud-versus-sub">
-                  {COMMANDER_BY_ID[leftHeroPlayer.commander.commanderId]?.name ?? 'Flotte'}
+                  {COMMANDER_BY_ID[leftHeroPlayer.commander.commanderId]
+                    ? t(`cmd.${leftHeroPlayer.commander.commanderId}.name` as TranslationKey)
+                    : t('battle.fleetFallback')}
                 </div>
               </div>
             </div>
@@ -1330,7 +1354,9 @@ export function BattleView({
           {/* Center Status & Perspective Toggle */}
           <div className="hud-center-cluster">
             <div className="hud-status-meta">
-              <span className="hud-meta-item">Zug {room.turnNumber}</span>
+              <span className="hud-meta-item">
+                {t('battle.turnLabel', { turn: room.turnNumber })}
+              </span>
               <span className="hud-meta-sep">·</span>
               <span className="hud-meta-item is-view">{perspectiveLabel}</span>
               {hoverCoord && (
@@ -1339,9 +1365,9 @@ export function BattleView({
                   <span className="hud-meta-item is-coord">
                     {formatCoord(hoverCoord)}
                     {hoverRevealedCell?.state === 'repaired'
-                      ? ' (Repariert)'
+                      ? t('battle.cellRepaired')
                       : hoverRevealedCell?.state === 'shielded'
-                        ? ' (Schild)'
+                        ? t('battle.cellShielded')
                         : ''}
                   </span>
                 </>
@@ -1351,10 +1377,10 @@ export function BattleView({
                   <span className="hud-meta-sep">·</span>
                   <span className="hud-meta-item">
                     {room.team2v2.phase === 'duels_1v1'
-                      ? '1v1-Duell'
+                      ? t('battle.duel1v1')
                       : room.team2v2.phase === 'flank_2v1'
-                        ? '2v1-Flankenangriff'
-                        : 'Endduell'}
+                        ? t('battle.flank2v1')
+                        : t('battle.finalDuel')}
                   </span>
                 </>
               )}
@@ -1371,7 +1397,10 @@ export function BattleView({
                 <>
                   <span className="hud-meta-sep">·</span>
                   <span className="hud-meta-item">
-                    Salve {room.shotsRemainingThisTurn}/{room.shotsTotalThisTurn}
+                    {t('battle.salvoStatus', {
+                      remaining: room.shotsRemainingThisTurn,
+                      total: room.shotsTotalThisTurn
+                    })}
                   </span>
                 </>
               )}
@@ -1380,8 +1409,8 @@ export function BattleView({
                   <span className="hud-meta-sep">·</span>
                   <span className="hud-meta-item is-storm">
                     {activeStorm.nextShrinkInRounds <= 1
-                      ? 'Sturm zieht nächste Runde zu!'
-                      : `Sturm in ${activeStorm.nextShrinkInRounds}R`}
+                      ? t('battle.stormNext')
+                      : t('battle.stormIn', { rounds: activeStorm.nextShrinkInRounds })}
                   </span>
                 </>
               )}
@@ -1403,9 +1432,9 @@ export function BattleView({
                     soundEngine.uiClick();
                     setManualPeek('own');
                   }}
-                  title="Zur eigenen Flotte wechseln (Tab)"
+                  title={t('battle.peekOwnTitle')}
                 >
-                  Eigene Flotte
+                  {t('battle.peekOwn')}
                 </button>
                 <button
                   type="button"
@@ -1416,11 +1445,11 @@ export function BattleView({
                     soundEngine.uiClick();
                     setManualPeek('target');
                   }}
-                  title="Zum Zielgebiet wechseln (Tab)"
+                  title={t('battle.peekTargetTitle')}
                 >
-                  Zielgebiet
+                  {t('battle.peekTarget')}
                 </button>
-                <span className="hud-kbd-hint" title="Schnellwechsel">
+                <span className="hud-kbd-hint" title={t('battle.quickSwitch')}>
                   Tab
                 </span>
 
@@ -1454,7 +1483,7 @@ export function BattleView({
                           setSelectedFriendlyId(fp.id);
                         }}
                       >
-                        {fp.id === room.viewerId ? 'Eigene' : fp.name}
+                        {fp.id === room.viewerId ? t('battle.ownShort') : fp.name}
                       </button>
                     ))}
                   </div>
@@ -1485,7 +1514,9 @@ export function BattleView({
               <div className="hud-versus-info">
                 <div className="hud-versus-name">{rightHeroPlayer.name}</div>
                 <div className="hud-versus-sub">
-                  {COMMANDER_BY_ID[rightHeroPlayer.commander.commanderId]?.name ?? 'Gegner'}
+                  {COMMANDER_BY_ID[rightHeroPlayer.commander.commanderId]
+                    ? t(`cmd.${rightHeroPlayer.commander.commanderId}.name` as TranslationKey)
+                    : t('battle.enemyFallback')}
                 </div>
               </div>
               {room.modeConfig.allowCommanders && (
@@ -1530,14 +1561,12 @@ export function BattleView({
       )}
 
       {isSpectator && !isFinished && (
-        <div className="hud-notice-strip">
-          Zuschauer-Modus — verdeckte Schiffe bleiben bis zur Versenkung verborgen.
-        </div>
+        <div className="hud-notice-strip">{t('battle.spectatorNotice')}</div>
       )}
 
       {disconnectedPlayers.map((dp) => (
         <div key={dp.id} className="hud-notice-strip is-warn">
-          Verbindung zu <strong>{dp.name}</strong> unterbrochen — warte auf Reconnect...
+          {t('battle.disconnectNotice', { name: dp.name })}
         </div>
       ))}
 
@@ -1547,12 +1576,12 @@ export function BattleView({
           <FleetShapeHud
             label={
               isSharedBoard
-                ? 'Eigene Flotte'
+                ? t('battle.perspectiveOwn')
                 : activeView === 'target'
-                  ? `Feindflotte · ${activeEnemyPlayer?.name ?? ''}`
+                  ? t('battle.enemyFleetLabel', { name: activeEnemyPlayer?.name ?? '' })
                   : activeFriendlyPlayer?.id === room.viewerId
-                    ? 'Eigene Flotte'
-                    : `Flotte · ${activeFriendlyPlayer?.name ?? ''}`
+                    ? t('battle.perspectiveOwn')
+                    : t('battle.allyFleetLabel', { name: activeFriendlyPlayer?.name ?? '' })
             }
             fleetStatus={displayedBoard.fleetStatus}
             modeConfig={room.modeConfig}
@@ -1576,7 +1605,7 @@ export function BattleView({
       {!isFinished && (
         <aside className="hud-bottom-right">
           {/* Compact Map Ping control */}
-          <div className="hud-ping-box" title="Alt + Klick setzt ebenfalls einen Ping">
+          <div className="hud-ping-box" title={t('battle.pingTooltip')}>
             <button
               type="button"
               className={`hud-tool-btn ${pingMode ? 'is-active' : ''}`}
@@ -1585,17 +1614,17 @@ export function BattleView({
                 setPingMode((p) => !p);
               }}
             >
-              {pingMode ? 'Ping setzen...' : 'Ping'}
+              {pingMode ? t('battle.pingArm') : t('battle.pingBtn')}
             </button>
             <select
               className="hud-tool-select"
               value={pingKind}
               onChange={(e) => setPingKind(e.target.value as MapPingKind)}
-              aria-label="Ping-Art"
+              aria-label={t('battle.pingKindAria')}
             >
               {PING_KIND_OPTIONS.map((opt) => (
                 <option key={opt.kind} value={opt.kind}>
-                  {opt.label}
+                  {t(opt.key)}
                 </option>
               ))}
             </select>
@@ -1606,17 +1635,17 @@ export function BattleView({
             <div className="hud-ability-stack">
               <div className="hud-passive-line">
                 {me.commander.flagshipShieldActive && (
-                  <span className="hud-passive-tag">Panzerung bereit</span>
+                  <span className="hud-passive-tag">{t('battle.passiveShield')}</span>
                 )}
                 {me.commander.jammingActive && (
-                  <span className="hud-passive-tag">ECM aktiv</span>
+                  <span className="hud-passive-tag">{t('battle.passiveEcm')}</span>
                 )}
                 {me.commander.decoyPlaced && !me.commander.decoyTriggered && (
-                  <span className="hud-passive-tag">Köderboje aktiv</span>
+                  <span className="hud-passive-tag">{t('battle.passiveDecoy')}</span>
                 )}
                 {me.commander.activeMinesCount > 0 && (
                   <span className="hud-passive-tag">
-                    Minen: {me.commander.activeMinesCount}
+                    {t('battle.passiveMines', { count: me.commander.activeMinesCount })}
                   </span>
                 )}
               </div>
@@ -1638,20 +1667,27 @@ export function BattleView({
                     return next;
                   });
                 }}
-                title={activeAbility.description}
+                title={t(`cmd.${commanderMeta.id}.abilityDesc` as TranslationKey)}
               >
                 <span className="hud-ability-fill" style={{ width: `${energyPct}%` }} />
                 <span className="hud-ability-threshold" style={{ left: `${costPct}%` }} />
                 <span className="hud-ability-inner">
                   <span className="hud-ability-name">
                     {abilityMode
-                      ? 'Abbrechen'
+                      ? t('battle.abilityCancel')
                       : me.commander.cooldownRemaining > 0
-                        ? `${activeAbility.name} (${me.commander.cooldownRemaining}R)`
-                        : activeAbility.name}
+                        ? t('battle.abilityCooldown', {
+                            name: t(`cmd.${commanderMeta.id}.abilityName` as TranslationKey),
+                            turns: me.commander.cooldownRemaining
+                          })
+                        : t(`cmd.${commanderMeta.id}.abilityName` as TranslationKey)}
                   </span>
                   <span className="hud-ability-cost">
-                    {me.commander.energy}/{me.commander.maxEnergy} · Kosten {activeAbility.energyCost}
+                    {t('battle.abilityCost', {
+                      current: me.commander.energy,
+                      max: me.commander.maxEnergy,
+                      cost: activeAbility.energyCost
+                    })}
                   </span>
                 </span>
               </button>

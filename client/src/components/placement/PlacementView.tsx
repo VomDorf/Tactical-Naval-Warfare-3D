@@ -17,6 +17,7 @@ import {
   type ShipPlacementInput
 } from '@schiffe/shared';
 import { soundEngine } from '../../audio/index.js';
+import { useI18n } from '../../i18n/LanguageContext.js';
 import { BoardViewport, type GhostCellOverlay } from '../board/BoardViewport.js';
 import { ShipSilhouetteIcon } from '../portraits/ShipSilhouetteIcon.js';
 
@@ -33,6 +34,7 @@ export function PlacementView({
   onLockPlacement,
   onUnlockPlacement
 }: PlacementViewProps) {
+  const { t, tShip } = useI18n();
   const me = room.players.find((p) => p.id === room.viewerId) ?? null;
   const boardKey = room.modeConfig.sharedBoard ? SHARED_ARENA_BOARD_ID : room.viewerId;
   const ownBoard = room.boards[boardKey] ?? room.boards[room.viewerId];
@@ -407,14 +409,12 @@ export function PlacementView({
   if (isSpectator) {
     return (
       <section className="cic-panel">
-        <div className="spectator-banner">
-          ZUSCHAUER-MODUS — Schiffspositionen bleiben während der Aufstellung verdeckt (Fog of War).
-        </div>
-        <h2 style={{ marginTop: 12 }}>FLOTTENAUFSTELLUNG LÄUFT</h2>
+        <div className="spectator-banner">{t('placement.spectatorBanner')}</div>
+        <h2 style={{ marginTop: 12 }}>{t('placement.inProgress')}</h2>
         <div className="placement-player-pills" style={{ marginTop: 10 }}>
           {room.players.map((p) => (
             <span key={p.id} className={`ready-badge ${p.placementLocked ? 'is-ready' : ''}`}>
-              {p.name}: {p.placementLocked ? 'FLOTTE GESPERRT' : 'PLATZIERT...'}
+              {p.name}: {p.placementLocked ? t('placement.locked') : t('placement.placing')}
             </span>
           ))}
         </div>
@@ -435,15 +435,15 @@ export function PlacementView({
           viewerId={room.viewerId}
           title={
             room.modeConfig.sharedBoard
-              ? 'GEMEINSAME ARENA // FLOTTENAUFSTELLUNG'
-              : 'EIGENER FLOTTENSEKTOR'
+              ? t('placement.sharedTitle')
+              : t('placement.ownTitle')
           }
           subtitle={
             hoverCoord
-              ? `Sektor ${formatCoord(hoverCoord)} · Linksklick setzt/hebt auf · [R]/Rechtsklick dreht`
+              ? t('placement.hoverSubtitle', { coord: formatCoord(hoverCoord) })
               : room.modeConfig.allowAdjacentShips
-                ? `${dimsLabel} · Angrenzen erlaubt · Klick oder Drag & Drop`
-                : `${dimsLabel} · 1 Feld Abstand · Klick oder Drag & Drop`
+                ? t('placement.adjacentSubtitle', { dims: dimsLabel })
+                : t('placement.spacingSubtitle', { dims: dimsLabel })
           }
           terrain={ownBoard?.terrain ?? { islands: [] }}
           ships={resolvedPlacedShips}
@@ -466,10 +466,8 @@ export function PlacementView({
 
       <section className="cic-panel placement-dock">
         <div className="panel-header">
-          <h2>
-            FLOTTENDOCK ({placedMap.size}/{fleet.length})
-          </h2>
-          <span className="panel-tag">[R] / RECHTSKLICK DREHT</span>
+          <h2>{t('placement.dockTitle', { placed: placedMap.size, total: fleet.length })}</h2>
+          <span className="panel-tag">{t('placement.rotateTag')}</span>
         </div>
 
         <div className="placement-controls">
@@ -479,7 +477,7 @@ export function PlacementView({
             disabled={isLocked}
             onClick={toggleOrientation}
           >
-            Ausrichtung: {normalizeRotation(orientation)}° [R]
+            {t('placement.orientationBtn', { deg: normalizeRotation(orientation) })}
           </button>
 
           <div className="placement-btn-row">
@@ -489,7 +487,7 @@ export function PlacementView({
               disabled={isLocked}
               onClick={handleRandomize}
             >
-              Zufällig platzieren
+              {t('placement.randomize')}
             </button>
             <button
               type="button"
@@ -497,7 +495,7 @@ export function PlacementView({
               disabled={isLocked || (placedMap.size === 0 && !decoyCoord)}
               onClick={handleClear}
             >
-              Zurücksetzen
+              {t('placement.reset')}
             </button>
           </div>
         </div>
@@ -530,7 +528,7 @@ export function PlacementView({
                 <div className="dock-ship-main">
                   <div className="dock-ship-title">
                     <span className="ship-class-code">{ship.shipClass}</span>
-                    <strong>{ship.name}</strong>
+                    <strong>{tShip(ship.id, ship.name)}</strong>
                   </div>
                   <div className="dock-ship-visual">
                     <ShipSilhouetteIcon shipClass={ship.shipClass} length={ship.length} />
@@ -542,7 +540,7 @@ export function PlacementView({
                   </div>
                 </div>
                 <span className="dock-ship-state">
-                  {isPlaced ? '✓ BEREIT' : `${ship.length} FELDER`}
+                  {isPlaced ? t('placement.shipReady') : t('placement.shipCells', { length: ship.length })}
                 </span>
               </button>
             );
@@ -568,25 +566,25 @@ export function PlacementView({
                   <span className="ship-class-code" style={{ color: '#c084fc' }}>
                     MIRAGE
                   </span>
-                  <strong>Köderboje (Passiv)</strong>
+                  <strong>{t('placement.decoyTitle')}</strong>
                 </div>
                 <div className="cic-hint" style={{ fontSize: 11 }}>
-                  Zeigt beim Gegner „Treffer“ an, zählt nicht als Schiff.
+                  {t('placement.decoyHint')}
                 </div>
               </div>
               <span className="dock-ship-state">
-                {decoyCoord ? formatCoord(decoyCoord) : 'OPTIONAL'}
+                {decoyCoord ? formatCoord(decoyCoord) : t('placement.optional')}
               </span>
             </button>
           )}
         </div>
 
         <div className="placement-status-box">
-          <div className="cic-label">GEFECHTSBEREITSCHAFT</div>
+          <div className="cic-label">{t('placement.readinessTitle')}</div>
           <div className="placement-player-pills">
             {room.players.map((p) => (
               <span key={p.id} className={`ready-badge ${p.placementLocked ? 'is-ready' : ''}`}>
-                {p.name}: {p.placementLocked ? 'BEREIT' : 'PLATZIERT...'}
+                {p.name}: {p.placementLocked ? t('staging.readyBadge') : t('placement.placing')}
               </span>
             ))}
           </div>
@@ -598,7 +596,7 @@ export function PlacementView({
               disabled={!allPlaced || busy}
               onClick={handleLock}
             >
-              BEREIT · GEFECHT STARTEN
+              {t('placement.launchBtn')}
             </button>
           ) : (
             <button
@@ -606,7 +604,7 @@ export function PlacementView({
               className="cic-btn cic-btn-ghost cic-btn-block"
               onClick={onUnlockPlacement}
             >
-              Sperre aufheben (Korrektur)
+              {t('placement.unlockBtn')}
             </button>
           )}
         </div>

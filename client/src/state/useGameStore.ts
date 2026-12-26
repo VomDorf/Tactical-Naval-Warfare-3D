@@ -8,6 +8,7 @@ import type {
   ChatScope,
   CommanderId,
   Coord,
+  I18nParams,
   LobbyConfigUpdatePayload,
   MapPingDto,
   MapPingKind,
@@ -25,6 +26,7 @@ import {
   SALVO_FLIGHT_DURATION_MS,
   SHOT_FLIGHT_DURATION_MS
 } from '../components/board/three/combatEffects3D.js';
+import { useI18n } from '../i18n/LanguageContext.js';
 import { getStoredPlayerName, saveStoredPlayerName } from '../network/sessionToken.js';
 import { getSocketClient, updateSocketAuthName } from '../network/socketClient.js';
 
@@ -144,6 +146,9 @@ function playSoundForBattleEvent(
 }
 
 export function useGameStore() {
+  const { t, tDynamic, tError } = useI18n();
+  const i18nRef = useRef({ t, tDynamic, tError });
+  i18nRef.current = { t, tDynamic, tError };
   const [connected, setConnected] = useState<boolean>(false);
   const [participantId, setParticipantId] = useState<string | null>(null);
   const participantIdRef = useRef<string | null>(null);
@@ -301,7 +306,10 @@ export function useGameStore() {
     const onWelcome = (payload: { participantId: string; reconnectedRoomCode: string | null }) => {
       setParticipantId(payload.participantId);
       if (payload.reconnectedRoomCode) {
-        pushNotice('info', `Sitzung in Raum ${payload.reconnectedRoomCode} wiederhergestellt.`);
+        pushNotice(
+          'info',
+          i18nRef.current.t('notice.reconnected', { code: payload.reconnectedRoomCode })
+        );
       }
     };
 
@@ -364,8 +372,16 @@ export function useGameStore() {
       });
     };
 
-    const onRoomNotice = (notice: { level: 'info' | 'warn'; message: string }) => {
-      pushNotice(notice.level, notice.message);
+    const onRoomNotice = (notice: {
+      level: 'info' | 'warn';
+      message: string;
+      i18nKey?: string;
+      i18nParams?: I18nParams;
+    }) => {
+      const msg = notice.i18nKey
+        ? i18nRef.current.tDynamic(notice.i18nKey, notice.i18nParams, notice.message)
+        : notice.message;
+      pushNotice(notice.level, msg);
     };
 
     setConnected(socket.connected);
@@ -417,7 +433,7 @@ export function useGameStore() {
       soundEngine.uiClick();
       const cleanName = saveStoredPlayerName(playerName);
       if (cleanName.length < 2) {
-        pushNotice('error', 'Bitte einen Rufnamen (mind. 2 Zeichen) eingeben.');
+        pushNotice('error', i18nRef.current.t('notice.callsignTooShort'));
         return Promise.resolve(false);
       }
       updateSocketAuthName(cleanName);
@@ -426,7 +442,7 @@ export function useGameStore() {
         getSocketClient().emit('room:create', { ...opts, playerName: cleanName }, (res) => {
           setBusyAction(false);
           if (!res.ok) {
-            pushNotice('error', res.message);
+            pushNotice('error', i18nRef.current.tError(res));
             resolve(false);
             return;
           }
@@ -447,7 +463,7 @@ export function useGameStore() {
       soundEngine.uiClick();
       const cleanName = saveStoredPlayerName(playerName);
       if (cleanName.length < 2) {
-        pushNotice('error', 'Bitte einen Rufnamen (mind. 2 Zeichen) eingeben.');
+        pushNotice('error', i18nRef.current.t('notice.callsignTooShort'));
         return Promise.resolve(false);
       }
       updateSocketAuthName(cleanName);
@@ -456,7 +472,7 @@ export function useGameStore() {
         getSocketClient().emit('room:join', { ...opts, playerName: cleanName }, (res) => {
           setBusyAction(false);
           if (!res.ok) {
-            pushNotice('error', res.message);
+            pushNotice('error', i18nRef.current.tError(res));
             resolve(false);
             return;
           }
@@ -489,7 +505,7 @@ export function useGameStore() {
     (updates: LobbyConfigUpdatePayload) => {
       soundEngine.uiClick();
       getSocketClient().emit('lobby:updateConfig', updates, (res) => {
-        if (!res.ok) pushNotice('error', res.message);
+        if (!res.ok) pushNotice('error', i18nRef.current.tError(res));
       });
     },
     [pushNotice]
@@ -499,7 +515,7 @@ export function useGameStore() {
     (ready: boolean) => {
       soundEngine.uiClick();
       getSocketClient().emit('lobby:ready', { ready }, (res) => {
-        if (!res.ok) pushNotice('error', res.message);
+        if (!res.ok) pushNotice('error', i18nRef.current.tError(res));
       });
     },
     [pushNotice]
@@ -509,7 +525,7 @@ export function useGameStore() {
     (commanderId: CommanderId) => {
       soundEngine.uiClick();
       getSocketClient().emit('lobby:selectCommander', { commanderId }, (res) => {
-        if (!res.ok) pushNotice('error', res.message);
+        if (!res.ok) pushNotice('error', i18nRef.current.tError(res));
       });
     },
     [pushNotice]
@@ -519,7 +535,7 @@ export function useGameStore() {
     (teamId: TeamId, targetPlayerId?: string) => {
       soundEngine.uiClick();
       getSocketClient().emit('lobby:setTeam', { teamId, targetPlayerId }, (res) => {
-        if (!res.ok) pushNotice('error', res.message);
+        if (!res.ok) pushNotice('error', i18nRef.current.tError(res));
       });
     },
     [pushNotice]
@@ -529,7 +545,7 @@ export function useGameStore() {
     (role: ParticipantRole) => {
       soundEngine.uiClick();
       getSocketClient().emit('lobby:switchRole', { role }, (res) => {
-        if (!res.ok) pushNotice('error', res.message);
+        if (!res.ok) pushNotice('error', i18nRef.current.tError(res));
       });
     },
     [pushNotice]
@@ -539,7 +555,7 @@ export function useGameStore() {
     (teamId?: TeamId) => {
       soundEngine.uiClick();
       getSocketClient().emit('lobby:addBot', teamId ? { teamId } : undefined, (res) => {
-        if (!res.ok) pushNotice('error', res.message);
+        if (!res.ok) pushNotice('error', i18nRef.current.tError(res));
       });
     },
     [pushNotice]
@@ -549,7 +565,7 @@ export function useGameStore() {
     (botId: string) => {
       soundEngine.uiClick();
       getSocketClient().emit('lobby:removeBot', { botId }, (res) => {
-        if (!res.ok) pushNotice('error', res.message);
+        if (!res.ok) pushNotice('error', i18nRef.current.tError(res));
       });
     },
     [pushNotice]
@@ -558,7 +574,7 @@ export function useGameStore() {
   const startMatch = useCallback(() => {
     soundEngine.uiClick();
     getSocketClient().emit('lobby:start', (res) => {
-      if (!res.ok) pushNotice('error', res.message);
+      if (!res.ok) pushNotice('error', i18nRef.current.tError(res));
     });
   }, [pushNotice]);
 
@@ -573,11 +589,11 @@ export function useGameStore() {
           (res) => {
             setBusyAction(false);
             if (!res.ok) {
-              pushNotice('error', res.message);
+              pushNotice('error', i18nRef.current.tError(res));
               resolve(false);
               return;
             }
-            pushNotice('success', 'Flottenaufstellung bestätigt und gesperrt.');
+            pushNotice('success', i18nRef.current.t('notice.placementLocked'));
             resolve(true);
           }
         );
@@ -589,7 +605,7 @@ export function useGameStore() {
   const unlockPlacement = useCallback(() => {
     soundEngine.uiClick();
     getSocketClient().emit('placement:unlock', (res) => {
-      if (!res.ok) pushNotice('error', res.message);
+      if (!res.ok) pushNotice('error', i18nRef.current.tError(res));
     });
   }, [pushNotice]);
 
@@ -599,7 +615,7 @@ export function useGameStore() {
       return new Promise((resolve) => {
         getSocketClient().emit('battle:fire', { targetPlayerId, coord }, (res) => {
           if (!res.ok) {
-            pushNotice('error', res.message);
+            pushNotice('error', i18nRef.current.tError(res));
           }
           resolve(res);
         });
@@ -613,9 +629,16 @@ export function useGameStore() {
       return new Promise((resolve) => {
         getSocketClient().emit('battle:ability', input, (res) => {
           if (!res.ok) {
-            pushNotice('error', res.message);
+            pushNotice('error', i18nRef.current.tError(res));
           } else {
-            pushNotice('info', res.data.summary);
+            const summaryText = res.data.summaryKey
+              ? i18nRef.current.tDynamic(
+                  res.data.summaryKey,
+                  res.data.summaryParams,
+                  res.data.summary
+                )
+              : res.data.summary;
+            pushNotice('info', summaryText);
           }
           resolve(res);
         });
@@ -628,7 +651,7 @@ export function useGameStore() {
     (boardOwnerId: string, coord: Coord, kind: MapPingKind) => {
       getSocketClient().emit('comms:ping', { boardOwnerId, coord, kind }, (res) => {
         if (!res.ok) {
-          pushNotice('warn', res.message);
+          pushNotice('warn', i18nRef.current.tError(res));
         }
       });
     },
@@ -640,7 +663,7 @@ export function useGameStore() {
       return new Promise((resolve) => {
         getSocketClient().emit('chat:send', { text, ...(scope ? { scope } : {}) }, (res) => {
           if (!res.ok) {
-            pushNotice('warn', res.message);
+            pushNotice('warn', i18nRef.current.tError(res));
             resolve(false);
             return;
           }
@@ -654,14 +677,14 @@ export function useGameStore() {
   const voteRematch = useCallback(() => {
     soundEngine.uiClick();
     getSocketClient().emit('room:rematch', (res) => {
-      if (!res.ok) pushNotice('error', res.message);
+      if (!res.ok) pushNotice('error', i18nRef.current.tError(res));
     });
   }, [pushNotice]);
 
   const returnToLobby = useCallback(() => {
     soundEngine.uiClick();
     getSocketClient().emit('room:returnToLobby', (res) => {
-      if (!res.ok) pushNotice('error', res.message);
+      if (!res.ok) pushNotice('error', i18nRef.current.tError(res));
     });
   }, [pushNotice]);
 

@@ -12,6 +12,7 @@ import type {
   TerrainState
 } from '@schiffe/shared';
 import type { TimestampedBattleEvent } from '../../state/useGameStore.js';
+import { useI18n } from '../../i18n/LanguageContext.js';
 import { useArenaTheme } from '../../themes/arenaThemes.js';
 import type { GhostCellOverlay } from './boardRenderer.js';
 import { BoardScene3D, type CameraViewSnapshot } from './three/BoardScene3D.js';
@@ -108,6 +109,7 @@ export function BoardViewport({
   const hoverCoordRef = useRef<Coord | null>(null);
   const prevBoardOwnerRef = useRef<string | undefined>(boardOwnerId);
 
+  const { t } = useI18n();
   const { theme } = useArenaTheme();
   const themeRef = useRef(theme);
   themeRef.current = theme;
@@ -512,7 +514,7 @@ export function BoardViewport({
             type="button"
             className="cam-mini-btn"
             onClick={() => adjustZoom(false)}
-            title="Herauszoomen"
+            title={t('cam.zoomOut')}
           >
             −
           </button>
@@ -521,7 +523,7 @@ export function BoardViewport({
             type="button"
             className="cam-mini-btn"
             onClick={() => adjustZoom(true)}
-            title="Hineinzoomen"
+            title={t('cam.zoomIn')}
           >
             +
           </button>
@@ -529,18 +531,18 @@ export function BoardViewport({
             type="button"
             className={`cam-mini-btn ${panMode ? 'is-active' : ''}`}
             onClick={() => setPanMode((p) => !p)}
-            title="Karte verschieben (Mittelklick/Shift · Rechtsklick dreht)"
+            title={t('cam.panTitle')}
           >
-            Pan
+            {t('cam.pan')}
           </button>
           {camView.isModified && (
             <button
               type="button"
               className="cam-mini-btn is-reset"
               onClick={resetCamera}
-              title="Kamera zurücksetzen"
+              title={t('cam.resetTitle')}
             >
-              Reset
+              {t('cam.reset')}
             </button>
           )}
         </div>
@@ -562,7 +564,7 @@ export function BoardViewport({
               type="button"
               className="cic-btn cic-btn-ghost cic-btn-xs"
               onClick={() => adjustZoom(false)}
-              title="Herauszoomen"
+              title={t('cam.zoomOut')}
             >
               −
             </button>
@@ -571,7 +573,7 @@ export function BoardViewport({
               type="button"
               className="cic-btn cic-btn-ghost cic-btn-xs"
               onClick={() => adjustZoom(true)}
-              title="Hineinzoomen"
+              title={t('cam.zoomIn')}
             >
               +
             </button>
@@ -579,18 +581,18 @@ export function BoardViewport({
               type="button"
               className={`cic-btn cic-btn-xs ${panMode ? 'cic-btn-primary' : 'cic-btn-ghost'}`}
               onClick={() => setPanMode((p) => !p)}
-              title="Karte verschieben (Mittelklick/Shift+Ziehen · Rechtsklick-Drag dreht Kamera)"
+              title={t('cam.panTitle')}
             >
-              Pan
+              {t('cam.pan')}
             </button>
             {camView.isModified && (
               <button
                 type="button"
                 className="cic-btn cic-btn-secondary cic-btn-xs"
                 onClick={resetCamera}
-                title="3D-Kamera auf Standardwinkel zurücksetzen"
+                title={t('cam.resetTitle')}
               >
-                Reset
+                {t('cam.reset')}
               </button>
             )}
           </div>

@@ -1744,6 +1744,49 @@ body {
   --cloud-rule-ink: rgba(255, 168, 128, 0.58);
 }
 
+/* ==========================================================================
+   COMPACT NAVAL-STEEL LANGUAGE SWITCHER (DE | EN)
+   ========================================================================== */
+.lang-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: rgba(13, 21, 32, 0.78);
+  border: 1px solid var(--hairline-strong, rgba(148, 163, 184, 0.25));
+  font-family: var(--font-mono, monospace);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+
+.lang-toggle-btn {
+  appearance: none;
+  background: transparent;
+  border: none;
+  padding: 2px 5px;
+  border-radius: 4px;
+  color: var(--ink-muted, #8fa3b8);
+  cursor: pointer;
+  font: inherit;
+  transition: color 0.15s ease, background-color 0.15s ease;
+}
+
+.lang-toggle-btn:hover {
+  color: var(--ink-primary, #f1f5f9);
+}
+
+.lang-toggle-btn.is-active {
+  color: var(--brass-bright, #f5c45e);
+  background: rgba(212, 161, 71, 0.16);
+}
+
+.lang-toggle-sep {
+  color: rgba(148, 163, 184, 0.35);
+  user-select: none;
+}
+
 .battle-callout-title {
   font-size: 16px;
   font-weight: 800;

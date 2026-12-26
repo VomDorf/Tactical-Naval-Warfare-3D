@@ -20,6 +20,8 @@ import {
 
 import type { ChatMessageDto, ChatScope } from '@schiffe/shared';
 import { soundEngine } from '../../audio/index.js';
+import { useI18n } from '../../i18n/LanguageContext.js';
+import type { TranslationKey } from '../../i18n/index.js';
 import { ARENA_THEME_LIST } from '../../themes/arenaThemes.js';
 import { CombatLog } from '../battle/CombatLog.js';
 import { CommanderPortrait } from '../portraits/CommanderPortrait.js';
@@ -38,12 +40,7 @@ export interface RoomStagingProps {
   onStartMatch: () => void;
 }
 
-const MODE_LABELS: Record<GameModeId, string> = {
-  classic_1v1: '1v1 Klassik',
-  team_2v2: '2v2 Team',
-  battle_royale: 'Battle Royale',
-  custom: 'Custom'
-};
+const GAME_MODE_IDS: readonly GameModeId[] = ['classic_1v1', 'team_2v2', 'battle_royale', 'custom'];
 
 export function RoomStaging({
   room,
@@ -58,6 +55,7 @@ export function RoomStaging({
   onRemoveBot,
   onStartMatch
 }: RoomStagingProps) {
+  const { t } = useI18n();
   const [copied, setCopied] = useState(false);
 
   const me = room.players.find((p) => p.id === room.viewerId) ?? null;
@@ -101,13 +99,14 @@ export function RoomStaging({
             <div className="slot-name-row">
               <span className="slot-index">{slotLabel}</span>
               <strong>{player.name}</strong>
-              {player.id === room.viewerId && <span className="tag-inline">DU</span>}
-              {player.isHost && <span className="tag-inline is-accent">HOST</span>}
-              {player.isBot && <span className="tag-inline is-bot">KI-BOT</span>}
+              {player.id === room.viewerId && <span className="tag-inline">{t('staging.youTag')}</span>}
+              {player.isHost && <span className="tag-inline is-accent">{t('staging.hostTag')}</span>}
+              {player.isBot && <span className="tag-inline is-bot">{t('staging.botTag')}</span>}
             </div>
             {room.modeConfig.allowCommanders && cmdMeta && (
               <div className="slot-commander" style={{ color: cmdMeta.accentColor }}>
-                {cmdMeta.name} · {cmdMeta.activeAbility.name}
+                {t(`cmd.${cmdMeta.id}.name` as TranslationKey)} ·{' '}
+                {t(`cmd.${cmdMeta.id}.abilityName` as TranslationKey)}
               </div>
             )}
           </div>
@@ -115,7 +114,7 @@ export function RoomStaging({
 
         <div className="slot-status">
           <span className={`ready-badge ${player.ready || player.isHost ? 'is-ready' : ''}`}>
-            {player.ready || player.isHost ? 'BEREIT' : 'WARTET'}
+            {player.ready || player.isHost ? t('staging.readyBadge') : t('staging.waitingBadge')}
           </span>
           {isHost && player.isBot && (
             <button
@@ -135,20 +134,20 @@ export function RoomStaging({
     <div className="staging-layout">
       <section className="cic-panel staging-header-panel">
         <div>
-          <div className="cic-label">OPERATIONSRAUM-CODE</div>
+          <div className="cic-label">{t('staging.roomCodeLabel')}</div>
           <div className="staging-code-line">
             <span className="staging-room-code">{room.roomCode}</span>
             <button type="button" className="cic-btn cic-btn-ghost cic-btn-sm" onClick={copyCode}>
-              {copied ? 'Kopiert!' : 'Code kopieren'}
+              {copied ? t('staging.copied') : t('staging.copyCode')}
             </button>
             <span className="tag-inline is-accent">
-              {MODE_LABELS[room.modeConfig.modeId]} · {room.modeConfig.boardWidth}×
-              {room.modeConfig.boardHeight}
+              {t(`mode.${room.modeConfig.modeId}.label` as TranslationKey)} ·{' '}
+              {room.modeConfig.boardWidth}×{room.modeConfig.boardHeight}
             </span>
             <span className="tag-inline">
-              {room.visibility === 'public' ? 'ÖFFENTLICH' : 'PRIVAT'}
+              {room.visibility === 'public' ? t('staging.publicTag') : t('staging.privateTag')}
             </span>
-            {room.hasPassword && <span className="tag-inline is-warn">PASSWORT</span>}
+            {room.hasPassword && <span className="tag-inline is-warn">{t('lobby.tagPassword')}</span>}
           </div>
         </div>
 
@@ -159,7 +158,7 @@ export function RoomStaging({
               className="cic-btn cic-btn-ghost cic-btn-sm"
               onClick={() => onSwitchRole(isSpectator ? 'player' : 'spectator')}
             >
-              {isSpectator ? 'Als Spieler beitreten' : 'Als Zuschauer wechseln'}
+              {isSpectator ? t('staging.switchToPlayer') : t('staging.switchToSpectator')}
             </button>
           )}
 
@@ -169,7 +168,7 @@ export function RoomStaging({
               className={`cic-btn ${me.ready ? 'cic-btn-ghost' : 'cic-btn-primary'}`}
               onClick={() => onSetReady(!me.ready)}
             >
-              {me.ready ? 'Bereitschaft zurücknehmen' : 'Bereit melden'}
+              {me.ready ? t('staging.unready') : t('staging.readyUp')}
             </button>
           )}
 
@@ -180,7 +179,7 @@ export function RoomStaging({
               disabled={!allReady}
               onClick={onStartMatch}
             >
-              Flottenaufstellung starten
+              {t('staging.startPlacement')}
             </button>
           )}
         </div>
@@ -191,8 +190,11 @@ export function RoomStaging({
         <section className="cic-panel">
           <div className="panel-header">
             <h2>
-              GEFECHTS-SLOTS ({room.players.length}/{room.modeConfig.maxPlayers} · min.{' '}
-              {room.modeConfig.minPlayers})
+              {t('staging.slotsTitle', {
+                current: room.players.length,
+                max: room.modeConfig.maxPlayers,
+                min: room.modeConfig.minPlayers
+              })}
             </h2>
             {canAddBot && !room.modeConfig.teamsEnabled && (
               <button
@@ -200,7 +202,7 @@ export function RoomStaging({
                 className="cic-btn cic-btn-secondary cic-btn-sm"
                 onClick={() => onAddBot()}
               >
-                + KI-Bot
+                {t('staging.addBot')}
               </button>
             )}
           </div>
@@ -216,7 +218,7 @@ export function RoomStaging({
                   <div key={teamId} className={`team-column team-${teamId}`}>
                     <div className="team-col-header">
                       <strong>
-                        {TEAM_LABELS[teamId]} ({teamPlayers.length}/{maxPerTeam})
+                        {t(`team.${teamId}` as TranslationKey)} ({teamPlayers.length}/{maxPerTeam})
                       </strong>
                       <div className="team-col-actions">
                         {me && !isMyTeam && teamPlayers.length < maxPerTeam && (
@@ -225,7 +227,7 @@ export function RoomStaging({
                             className="cic-btn cic-btn-ghost cic-btn-xs"
                             onClick={() => onSetTeam(teamId)}
                           >
-                            Wechseln
+                            {t('staging.switchTeam')}
                           </button>
                         )}
                         {canAddBot && teamPlayers.length < maxPerTeam && (
@@ -234,7 +236,7 @@ export function RoomStaging({
                             className="cic-btn cic-btn-secondary cic-btn-xs"
                             onClick={() => onAddBot(teamId)}
                           >
-                            + Bot
+                            {t('staging.addBotShort')}
                           </button>
                         )}
                       </div>
@@ -249,7 +251,7 @@ export function RoomStaging({
                               <span className="slot-index">
                                 {teamId.toUpperCase()}-0{idx + 1}
                               </span>
-                              <span className="slot-empty-text">Freier Team-Slot</span>
+                              <span className="slot-empty-text">{t('staging.emptyTeamSlot')}</span>
                             </div>
                           );
                         }
@@ -262,7 +264,7 @@ export function RoomStaging({
             </div>
             {room.modeConfig.modeId === 'team_2v2' && (
               <div className="cic-hint" style={{ marginTop: 8 }}>
-                Startphase: Feste 1v1-Duelle (ALPHA-01 ↔ BRAVO-01 &amp; ALPHA-02 ↔ BRAVO-02). Nach der ersten Eliminierung folgt automatisch der 2v1-Flankenangriff!
+                {t('staging.team2v2Hint')}
               </div>
             )}
             </>
@@ -274,9 +276,7 @@ export function RoomStaging({
                   return (
                     <div key={`empty-${idx}`} className="slot-card is-empty">
                       <div className="slot-index">SLOT 0{idx + 1}</div>
-                      <div className="slot-empty-text">
-                        Warte auf Kommandant oder füge einen KI-Bot hinzu...
-                      </div>
+                      <div className="slot-empty-text">{t('staging.emptySlot')}</div>
                     </div>
                   );
                 }
@@ -286,15 +286,17 @@ export function RoomStaging({
           )}
 
           <div className="spectator-box">
-            <div className="cic-label">ZUSCHAUER ({room.spectators.length})</div>
+            <div className="cic-label">
+              {t('staging.spectatorsTitle', { count: room.spectators.length })}
+            </div>
             {room.spectators.length === 0 ? (
-              <div className="cic-hint">Keine Zuschauer im Raum.</div>
+              <div className="cic-hint">{t('staging.noSpectators')}</div>
             ) : (
               <div className="spectator-tags">
                 {room.spectators.map((s) => (
                   <span key={s.id} className="tag-inline">
                     {s.name}
-                    {s.id === room.viewerId ? ' (DU)' : ''}
+                    {s.id === room.viewerId ? ` (${t('staging.youTag')})` : ''}
                   </span>
                 ))}
               </div>
@@ -305,15 +307,17 @@ export function RoomStaging({
         {/* RULES & COMMANDER SELECTION */}
         <section className="cic-panel">
           <div className="panel-header">
-            <h2>EINSATZPARAMETER &amp; KOMMANDEUR</h2>
-            <span className="panel-tag">{isHost ? 'HOST-STEUERUNG' : 'LESEMODUS'}</span>
+            <h2>{t('staging.paramsTitle')}</h2>
+            <span className="panel-tag">
+              {isHost ? t('staging.hostControl') : t('staging.readOnly')}
+            </span>
           </div>
 
           <div className="cic-form">
             <div className="form-group">
-              <span className="cic-label">MODUS</span>
+              <span className="cic-label">{t('staging.modeLabel')}</span>
               <div className="chip-row">
-                {(Object.keys(MODE_LABELS) as GameModeId[]).map((id) => (
+                {GAME_MODE_IDS.map((id) => (
                   <button
                     key={id}
                     type="button"
@@ -321,7 +325,7 @@ export function RoomStaging({
                     className={`chip-btn ${room.modeConfig.modeId === id ? 'is-active' : ''}`}
                     onClick={() => onUpdateConfig({ modeId: id })}
                   >
-                    {MODE_LABELS[id]}
+                    {t(`mode.${id}.label` as TranslationKey)}
                   </button>
                 ))}
               </div>
@@ -330,7 +334,7 @@ export function RoomStaging({
             {room.modeConfig.modeId === 'custom' && (
               <div className="form-group">
                 <span className="cic-label">
-                  KARTENGRÖSSE ({room.modeConfig.boardWidth}×{room.modeConfig.boardHeight})
+                  {t('lobby.boardSize', { size: room.modeConfig.boardWidth })}
                 </span>
                 <div className="chip-row">
                   {CUSTOM_BOARD_SIZES.map((sz) => (
@@ -351,7 +355,10 @@ export function RoomStaging({
             {room.modeConfig.modeId === 'battle_royale' && (
               <div className="form-group">
                 <span className="cic-label">
-                  KARTENDICHTE (AKTUELL {room.modeConfig.boardWidth}×{room.modeConfig.boardHeight})
+                  {t('lobby.brDensityCurrent', {
+                    width: room.modeConfig.boardWidth,
+                    height: room.modeConfig.boardHeight
+                  })}
                 </span>
                 <div className="segmented-control cols-2">
                   <button
@@ -370,7 +377,7 @@ export function RoomStaging({
                       });
                     }}
                   >
-                    Kompakt (18 / 20 / 24)
+                    {t('lobby.brCompact')}
                   </button>
                   <button
                     type="button"
@@ -388,14 +395,14 @@ export function RoomStaging({
                       });
                     }}
                   >
-                    Weitläufig (22 / 26 / 30)
+                    {t('lobby.brSpacious')}
                   </button>
                 </div>
               </div>
             )}
 
             <div className="form-group">
-              <span className="cic-label">ZUGREGEL</span>
+              <span className="cic-label">{t('lobby.turnRule')}</span>
               <div className="segmented-control cols-3">
                 <button
                   type="button"
@@ -403,7 +410,7 @@ export function RoomStaging({
                   className={`seg-btn ${room.modeConfig.turnRule === 'alternating' ? 'is-active' : ''}`}
                   onClick={() => onUpdateConfig({ turnRule: 'alternating' })}
                 >
-                  Abwechselnd
+                  {t('lobby.turnAlternating')}
                 </button>
                 <button
                   type="button"
@@ -411,7 +418,7 @@ export function RoomStaging({
                   className={`seg-btn ${room.modeConfig.turnRule === 'streak_on_hit' ? 'is-active' : ''}`}
                   onClick={() => onUpdateConfig({ turnRule: 'streak_on_hit' })}
                 >
-                  Treffer-Serie
+                  {t('lobby.turnStreak')}
                 </button>
                 <button
                   type="button"
@@ -419,13 +426,13 @@ export function RoomStaging({
                   className={`seg-btn ${room.modeConfig.turnRule === 'salvo' ? 'is-active' : ''}`}
                   onClick={() => onUpdateConfig({ turnRule: 'salvo' })}
                 >
-                  Salven
+                  {t('lobby.turnSalvoShort')}
                 </button>
               </div>
             </div>
 
             <div className="form-group">
-              <span className="cic-label">ZUG-TIMER</span>
+              <span className="cic-label">{t('lobby.turnTimer')}</span>
               <div className="chip-row">
                 {TURN_TIMER_PRESETS.map((sec) => (
                   <button
@@ -435,22 +442,22 @@ export function RoomStaging({
                     className={`chip-btn ${room.modeConfig.turnTimerSeconds === sec ? 'is-active' : ''}`}
                     onClick={() => onUpdateConfig({ turnTimerSeconds: sec })}
                   >
-                    {sec === 0 ? 'Aus' : `${sec}s`}
+                    {sec === 0 ? t('lobby.off') : `${sec}s`}
                   </button>
                 ))}
               </div>
             </div>
 
             <div className="form-group">
-              <span className="cic-label">KOMMANDANTEN-MODUS</span>
+              <span className="cic-label">{t('lobby.commanderMode')}</span>
               <div className="chip-row">
                 {(
                   [
-                    { id: 'none', label: 'Keine' },
-                    { id: 'shapes_only', label: 'Nur Formen' },
-                    { id: 'abilities_only', label: 'Nur Fähigkeiten' },
-                    { id: 'full', label: 'Beide' }
-                  ] as ReadonlyArray<{ id: CommanderModeId; label: string }>
+                    { id: 'none', key: 'lobby.cmdModeNoneShort' },
+                    { id: 'shapes_only', key: 'lobby.cmdModeShapesShort' },
+                    { id: 'abilities_only', key: 'lobby.cmdModeAbilitiesShort' },
+                    { id: 'full', key: 'lobby.cmdModeFullShort' }
+                  ] as ReadonlyArray<{ id: CommanderModeId; key: TranslationKey }>
                 ).map((opt) => (
                   <button
                     key={opt.id}
@@ -459,14 +466,14 @@ export function RoomStaging({
                     className={`chip-btn ${getCommanderModeId(room.modeConfig) === opt.id ? 'is-active' : ''}`}
                     onClick={() => onUpdateConfig(commanderModeToFlags(opt.id))}
                   >
-                    {opt.label}
+                    {t(opt.key)}
                   </button>
                 ))}
               </div>
             </div>
 
             <div className="form-group">
-              <span className="cic-label">SEE-ARENA (RAUM-THEME)</span>
+              <span className="cic-label">{t('lobby.arenaRoom')}</span>
               <div className="chip-row">
                 {ARENA_THEME_LIST.map((item) => (
                   <button
@@ -480,7 +487,7 @@ export function RoomStaging({
                       className="arena-swatch-dot"
                       style={{ background: item.swatch, display: 'inline-block', marginRight: 6 }}
                     />
-                    {item.shortLabel}
+                    {t(`theme.${item.id}.short` as TranslationKey)}
                   </button>
                 ))}
               </div>
@@ -489,7 +496,7 @@ export function RoomStaging({
             {(room.modeConfig.modeId === 'battle_royale' ||
               room.modeConfig.modeId === 'custom') && (
               <div className="form-group">
-                <span className="cic-label">STURMZONE AKTIVIEREN (EIN / AUS)</span>
+                <span className="cic-label">{t('lobby.stormToggle')}</span>
                 <div className="segmented-control cols-2">
                   <button
                     type="button"
@@ -507,7 +514,7 @@ export function RoomStaging({
                       })
                     }
                   >
-                    Ein (Zufalls-Zentrum)
+                    {t('lobby.stormOn')}
                   </button>
                   <button
                     type="button"
@@ -524,7 +531,7 @@ export function RoomStaging({
                       })
                     }
                   >
-                    Aus (Kein Sturm)
+                    {t('lobby.stormOff')}
                   </button>
                 </div>
               </div>
@@ -538,7 +545,7 @@ export function RoomStaging({
                   checked={room.modeConfig.allowAdjacentShips}
                   onChange={(e) => onUpdateConfig({ allowAdjacentShips: e.target.checked })}
                 />
-                <span>Angrenzen erlaubt</span>
+                <span>{t('lobby.allowAdjacent')}</span>
               </label>
               <label className="cic-checkbox">
                 <input
@@ -547,7 +554,7 @@ export function RoomStaging({
                   checked={room.modeConfig.minesEnabled}
                   onChange={(e) => onUpdateConfig({ minesEnabled: e.target.checked })}
                 />
-                <span>Seeminen</span>
+                <span>{t('lobby.minesShort')}</span>
               </label>
               <label className="cic-checkbox">
                 <input
@@ -556,7 +563,7 @@ export function RoomStaging({
                   checked={room.modeConfig.supplyCratesEnabled}
                   onChange={(e) => onUpdateConfig({ supplyCratesEnabled: e.target.checked })}
                 />
-                <span>Kisten</span>
+                <span>{t('lobby.cratesShort')}</span>
               </label>
               <label className="cic-checkbox">
                 <input
@@ -565,7 +572,7 @@ export function RoomStaging({
                   checked={room.modeConfig.islandRatio > 0}
                   onChange={(e) => onUpdateConfig({ islandRatio: e.target.checked ? 0.06 : 0 })}
                 />
-                <span>Inseln ({Math.round(room.modeConfig.islandRatio * 100)}%)</span>
+                <span>{t('lobby.islandsPct', { pct: Math.round(room.modeConfig.islandRatio * 100) })}</span>
               </label>
             </div>
           </div>
@@ -576,9 +583,11 @@ export function RoomStaging({
       {room.modeConfig.allowCommanders && (
         <section className="cic-panel">
           <div className="panel-header">
-            <h2>KOMMANDANTEN-AUSWAHL (5 SPEZIALISTEN)</h2>
+            <h2>{t('staging.commandersTitle')}</h2>
             <span className="panel-tag">
-              {me ? `AKTIV: ${me.commander.commanderId.toUpperCase()}` : 'ZUSCHAUER'}
+              {me
+                ? t('staging.activeCommander', { id: me.commander.commanderId.toUpperCase() })
+                : t('staging.spectatorTag')}
             </span>
           </div>
 
@@ -611,12 +620,16 @@ export function RoomStaging({
                       >
                         {cmd.codename}
                       </span>
-                      <strong className="commander-fullname">{cmd.name}</strong>
+                      <strong className="commander-fullname">
+                        {t(`cmd.${cmd.id}.name` as TranslationKey)}
+                      </strong>
                       <div className="commander-cost-row">
                         <span className="tag-inline" style={{ borderColor: cmd.accentColor, color: cmd.accentColor }}>
-                          Energie {cmd.activeAbility.energyCost}
+                          {t('staging.energyBadge', { cost: cmd.activeAbility.energyCost })}
                         </span>
-                        <span className="tag-inline">CD {cmd.activeAbility.cooldownTurns}R</span>
+                        <span className="tag-inline">
+                          {t('staging.cooldownBadge', { turns: cmd.activeAbility.cooldownTurns })}
+                        </span>
                       </div>
                     </div>
                   </div>
@@ -627,25 +640,27 @@ export function RoomStaging({
                           className="cmd-ability-pill"
                           style={{ borderColor: cmd.accentColor, color: cmd.accentColor }}
                         >
-                          FLOTTE
+                          {t('staging.fleetPill')}
                         </span>{' '}
-                        {cmd.fleetSummary}
+                        {t(`cmd.${cmd.id}.fleetSummary` as TranslationKey)}
                       </p>
                     )}
                     {room.modeConfig.commanderAbilitiesEnabled && (
                       <>
                         <p className="commander-line">
-                          <span className="cmd-ability-pill is-passive">PASSIV</span>{' '}
-                          <strong>{cmd.passiveName}:</strong> {cmd.passiveDescription}
+                          <span className="cmd-ability-pill is-passive">{t('staging.passivePill')}</span>{' '}
+                          <strong>{t(`cmd.${cmd.id}.passiveName` as TranslationKey)}:</strong>{' '}
+                          {t(`cmd.${cmd.id}.passiveDesc` as TranslationKey)}
                         </p>
                         <p className="commander-line">
                           <span
                             className="cmd-ability-pill is-active-ab"
                             style={{ borderColor: cmd.accentColor, color: cmd.accentColor }}
                           >
-                            AKTIV
+                            {t('staging.activePill')}
                           </span>{' '}
-                          <strong>{cmd.activeAbility.name}:</strong> {cmd.activeAbility.description}
+                          <strong>{t(`cmd.${cmd.id}.abilityName` as TranslationKey)}:</strong>{' '}
+                          {t(`cmd.${cmd.id}.abilityDesc` as TranslationKey)}
                         </p>
                       </>
                     )}

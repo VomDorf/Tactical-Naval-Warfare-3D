@@ -9,6 +9,7 @@ import {
   type CellMarkerState,
   type Coord,
   type DeploymentZoneDto,
+  type I18nParams,
   type Orientation,
   type PlacedShipDto,
   type RelativeCell,
@@ -20,6 +21,8 @@ import type { GameModeConfig, TerrainState } from '../types/extensions.js';
 export interface PlacementValidationResult {
   valid: boolean;
   reason?: string;
+  reasonCode?: string;
+  reasonParams?: I18nParams;
 }
 
 export interface PlacementExtraOptions {
@@ -239,7 +242,7 @@ export function canPlaceSingleShip(
   extra?: PlacementExtraOptions
 ): PlacementValidationResult {
   if (!isValidOrientation(candidate.orientation)) {
-    return { valid: false, reason: 'Ungültige Ausrichtung.' };
+    return { valid: false, reason: 'Ungültige Ausrichtung.', reasonCode: 'placement.invalidOrientation' };
   }
 
   const cells = computeShipCells(candidate.origin, shapeOrLength, candidate.orientation);
@@ -265,31 +268,34 @@ export function canPlaceSingleShip(
 
   for (const cell of cells) {
     if (!isWithinBounds(cell, config.boardWidth, config.boardHeight)) {
-      return { valid: false, reason: 'Schiff ragt über den Spielfeldrand hinaus.' };
+      return { valid: false, reason: 'Schiff ragt über den Spielfeldrand hinaus.', reasonCode: 'placement.outOfBounds' };
     }
     if (zone && !isInsideDeploymentZone(cell, zone)) {
       return {
         valid: false,
-        reason: 'Schiff muss vollständig innerhalb deines Aufstellungssektors liegen.'
+        reason: 'Schiff muss vollständig innerhalb deines Aufstellungssektors liegen.',
+        reasonCode: 'placement.outsideZone'
       };
     }
     const key = coordKey(cell);
     if (islandSet.has(key)) {
-      return { valid: false, reason: 'Schiff kollidiert mit gesperrtem Terrain (Insel).' };
+      return { valid: false, reason: 'Schiff kollidiert mit gesperrtem Terrain (Insel).', reasonCode: 'placement.islandCollision' };
     }
     if (blockedSet.has(key)) {
       return {
         valid: false,
-        reason: 'Schiff darf nicht auf einer Seemine oder Versorgungskiste platziert werden.'
+        reason: 'Schiff darf nicht auf einer Seemine oder Versorgungskiste platziert werden.',
+        reasonCode: 'placement.blockedCell'
       };
     }
     if (occupiedByOthers.has(key)) {
-      return { valid: false, reason: 'Schiffe dürfen sich nicht überlappen.' };
+      return { valid: false, reason: 'Schiffe dürfen sich nicht überlappen.', reasonCode: 'placement.overlap' };
     }
     if (!config.allowAdjacentShips && forbiddenAdjacent.has(key)) {
       return {
         valid: false,
-        reason: 'Schiffe müssen mindestens 1 Feld Abstand zueinander halten (auch diagonal).'
+        reason: 'Schiffe müssen mindestens 1 Feld Abstand zueinander halten (auch diagonal).',
+        reasonCode: 'placement.adjacentSpacing'
       };
     }
   }
@@ -309,23 +315,24 @@ export function canPlaceDecoyBuoy(
   extra?: PlacementExtraOptions
 ): PlacementValidationResult {
   if (!isWithinBounds(coord, config.boardWidth, config.boardHeight)) {
-    return { valid: false, reason: 'Köderboje liegt außerhalb des Spielfelds.' };
+    return { valid: false, reason: 'Köderboje liegt außerhalb des Spielfelds.', reasonCode: 'placement.decoyOutOfBounds' };
   }
   const key = coordKey(coord);
   const { islandSet, blockedSet } = buildBlockedCellSet(terrain, extra);
   if (islandSet.has(key)) {
-    return { valid: false, reason: 'Köderboje darf nicht auf einer Insel platziert werden.' };
+    return { valid: false, reason: 'Köderboje darf nicht auf einer Insel platziert werden.', reasonCode: 'placement.decoyIsland' };
   }
   if (blockedSet.has(key)) {
     return {
       valid: false,
-      reason: 'Köderboje darf nicht auf einer Seemine oder Versorgungskiste liegen.'
+      reason: 'Köderboje darf nicht auf einer Seemine oder Versorgungskiste liegen.',
+      reasonCode: 'placement.decoyBlocked'
     };
   }
   for (const ship of ships) {
     for (const c of ship.cells) {
       if (coordKey(c) === key) {
-        return { valid: false, reason: 'Köderboje darf nicht auf einem eigenen Schiff liegen.' };
+        return { valid: false, reason: 'Köderboje darf nicht auf einem eigenen Schiff liegen.', reasonCode: 'placement.decoyShip' };
       }
     }
   }
@@ -350,17 +357,19 @@ export function canRelocateShip(
   extra?: PlacementExtraOptions
 ): PlacementValidationResult {
   if (ship.isSunk || ship.hits.length > 0) {
-    return { valid: false, reason: 'Nur unbeschädigte Schiffe können verlegt werden.' };
+    return { valid: false, reason: 'Nur unbeschädigte Schiffe können verlegt werden.', reasonCode: 'placement.relocateDamaged' };
   }
   const dist = manhattanDistance(ship.origin, newOrigin);
   if (dist > maxDistance) {
     return {
       valid: false,
-      reason: `Schiff darf maximal um ${maxDistance} Felder verschoben werden.`
+      reason: `Schiff darf maximal um ${maxDistance} Felder verschoben werden.`,
+      reasonCode: 'placement.relocateTooFar',
+      reasonParams: { maxDistance }
     };
   }
   if (dist === 0 && normalizeRotation(newOrientation) === normalizeRotation(ship.orientation)) {
-    return { valid: false, reason: 'Neue Position entspricht der aktuellen Position.' };
+    return { valid: false, reason: 'Neue Position entspricht der aktuellen Position.', reasonCode: 'placement.relocateSamePos' };
   }
 
   return canPlaceSingleShip(
@@ -389,19 +398,20 @@ export function canPlaceSeaMine(
   config: Pick<GameModeConfig, 'boardWidth' | 'boardHeight'>
 ): PlacementValidationResult {
   if (!isWithinBounds(coord, config.boardWidth, config.boardHeight)) {
-    return { valid: false, reason: 'Seemine liegt außerhalb des Spielfelds.' };
+    return { valid: false, reason: 'Seemine liegt außerhalb des Spielfelds.', reasonCode: 'placement.mineOutOfBounds' };
   }
   const key = coordKey(coord);
   const islandSet = new Set(terrain.islands.map(coordKey));
   if (islandSet.has(key)) {
-    return { valid: false, reason: 'Seemine darf nicht auf einer Insel platziert werden.' };
+    return { valid: false, reason: 'Seemine darf nicht auf einer Insel platziert werden.', reasonCode: 'placement.mineIsland' };
   }
   if (terrain.supplyCrates) {
     for (const crate of terrain.supplyCrates) {
       if (!crate.collected && coordKey(crate.coord) === key) {
         return {
           valid: false,
-          reason: 'Seemine darf nicht auf einer Versorgungskiste platziert werden.'
+          reason: 'Seemine darf nicht auf einer Versorgungskiste platziert werden.',
+          reasonCode: 'placement.mineCrate'
         };
       }
     }
@@ -409,18 +419,18 @@ export function canPlaceSeaMine(
   for (const ship of ships) {
     for (const c of ship.cells) {
       if (coordKey(c) === key) {
-        return { valid: false, reason: 'Seemine darf nicht auf einem Schiff liegen.' };
+        return { valid: false, reason: 'Seemine darf nicht auf einem Schiff liegen.', reasonCode: 'placement.mineShip' };
       }
     }
   }
   for (const m of existingMineCoords) {
     if (coordKey(m) === key) {
-      return { valid: false, reason: 'Auf diesem Feld liegt bereits eine Seemine.' };
+      return { valid: false, reason: 'Auf diesem Feld liegt bereits eine Seemine.', reasonCode: 'placement.mineDuplicate' };
     }
   }
   for (const r of revealedCoords) {
     if (coordKey(r) === key) {
-      return { valid: false, reason: 'Seemine kann nicht auf einem bereits beschossenen Feld liegen.' };
+      return { valid: false, reason: 'Seemine kann nicht auf einem bereits beschossenen Feld liegen.', reasonCode: 'placement.mineTargeted' };
     }
   }
   return { valid: true };
@@ -439,7 +449,9 @@ export function validateFleetPlacement(
   if (!Array.isArray(placements) || placements.length !== fleet.length) {
     return {
       valid: false,
-      reason: `Unvollständige Flotte: ${placements?.length ?? 0}/${fleet.length} Schiffe platziert.`
+      reason: `Unvollständige Flotte: ${placements?.length ?? 0}/${fleet.length} Schiffe platziert.`,
+      reasonCode: 'placement.incompleteFleet',
+      reasonParams: { placed: placements?.length ?? 0, total: fleet.length }
     };
   }
 
@@ -453,10 +465,10 @@ export function validateFleetPlacement(
 
   for (const p of placements) {
     if (!p || typeof p.templateId !== 'string') {
-      return { valid: false, reason: 'Ungültige Schiffsdaten.' };
+      return { valid: false, reason: 'Ungültige Schiffsdaten.', reasonCode: 'placement.invalidShipData' };
     }
     if (!isValidOrientation(p.orientation)) {
-      return { valid: false, reason: 'Ungültige Ausrichtung.' };
+      return { valid: false, reason: 'Ungültige Ausrichtung.', reasonCode: 'placement.invalidOrientation' };
     }
     if (
       typeof p.origin?.x !== 'number' ||
@@ -464,15 +476,25 @@ export function validateFleetPlacement(
       !Number.isInteger(p.origin.x) ||
       !Number.isInteger(p.origin.y)
     ) {
-      return { valid: false, reason: 'Ungültige Koordinaten.' };
+      return { valid: false, reason: 'Ungültige Koordinaten.', reasonCode: 'placement.invalidCoords' };
     }
     if (seenTemplates.has(p.templateId)) {
-      return { valid: false, reason: `Schiff "${p.templateId}" wurde doppelt übermittelt.` };
+      return {
+        valid: false,
+        reason: `Schiff "${p.templateId}" wurde doppelt übermittelt.`,
+        reasonCode: 'placement.duplicateShip',
+        reasonParams: { ship: p.templateId }
+      };
     }
 
     const tmpl = templateMap.get(p.templateId);
     if (!tmpl) {
-      return { valid: false, reason: `Unbekannter Schiffstyp "${p.templateId}".` };
+      return {
+        valid: false,
+        reason: `Unbekannter Schiffstyp "${p.templateId}".`,
+        reasonCode: 'placement.unknownShip',
+        reasonParams: { ship: p.templateId }
+      };
     }
 
     const check = canPlaceSingleShip(p, tmpl, resolved, terrain, config, extra);

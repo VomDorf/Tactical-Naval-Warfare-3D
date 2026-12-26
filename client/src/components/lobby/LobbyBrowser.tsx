@@ -19,6 +19,8 @@ import {
   type TurnRule
 } from '@schiffe/shared';
 import { soundEngine } from '../../audio/index.js';
+import { useI18n } from '../../i18n/LanguageContext.js';
+import type { TranslationKey } from '../../i18n/index.js';
 import { ARENA_THEME_LIST } from '../../themes/arenaThemes.js';
 
 export interface LobbyBrowserProps {
@@ -31,34 +33,13 @@ export interface LobbyBrowserProps {
   onJoinRoom: (opts: Omit<RoomJoinOptions, 'playerName'>) => Promise<boolean>;
 }
 
-const MODE_META: Record<GameModeId, { label: string; badge: string; desc: string }> = {
-  classic_1v1: {
-    label: '1v1 Klassik',
-    badge: '10×10 · 2P',
-    desc: 'Klassisches Duell mit optionalen Kommandeuren.'
-  },
-  team_2v2: {
-    label: '2v2 Team',
-    badge: '10×10 · 4P',
-    desc: 'Flotte Alpha vs. Bravo mit geteilter Aufklärung.'
-  },
-  battle_royale: {
-    label: 'Battle Royale',
-    badge: '18–30 · 3–6P',
-    desc: 'Gemeinsame Arena mit wählbarer Kartendichte, Sturmzone & Kisten.'
-  },
-  custom: {
-    label: 'Custom',
-    badge: 'BAUKASTEN',
-    desc: 'Kartengröße, Inseln, Salven, Timer & Hazards frei wählen.'
-  }
-};
+const GAME_MODE_IDS: readonly GameModeId[] = ['classic_1v1', 'team_2v2', 'battle_royale', 'custom'];
 
-const ISLAND_OPTIONS = [
-  { label: 'Keine (0%)', value: 0 },
-  { label: 'Wenig (4%)', value: 0.04 },
-  { label: 'Mittel (8%)', value: 0.08 },
-  { label: 'Viele (12%)', value: 0.12 }
+const ISLAND_OPTIONS: ReadonlyArray<{ key: TranslationKey; value: number }> = [
+  { key: 'lobby.islandsNone', value: 0 },
+  { key: 'lobby.islandsLow', value: 0.04 },
+  { key: 'lobby.islandsMed', value: 0.08 },
+  { key: 'lobby.islandsHigh', value: 0.12 }
 ];
 
 export function LobbyBrowser({
@@ -70,6 +51,7 @@ export function LobbyBrowser({
   onCreateRoom,
   onJoinRoom
 }: LobbyBrowserProps) {
+  const { t } = useI18n();
   // Create Room State
   const [modeId, setModeId] = useState<GameModeId>('classic_1v1');
   const [visibility, setVisibility] = useState<RoomVisibility>('public');
@@ -172,7 +154,7 @@ export function LobbyBrowser({
       <section className="cic-panel lobby-identity-bar">
         <div className="field-inline">
           <label htmlFor="callsign-input" className="cic-label">
-            KOMMANDANTEN-KENNUNG (RUFNAME)
+            {t('lobby.callsignLabel')}
           </label>
           <input
             id="callsign-input"
@@ -181,27 +163,25 @@ export function LobbyBrowser({
             maxLength={20}
             value={playerName}
             onChange={(e) => onChangePlayerName(e.target.value)}
-            placeholder="z. B. Kpt. Lindemann"
+            placeholder={t('lobby.callsignPlaceholder')}
           />
         </div>
-        <div className="cic-hint">
-          Session-Token aktiv — laufende Gefechte werden bei Seiten-Reload automatisch wiederaufgenommen.
-        </div>
+        <div className="cic-hint">{t('lobby.sessionHint')}</div>
       </section>
 
       <div className="lobby-columns">
         {/* CREATE ROOM */}
         <section className="cic-panel">
           <div className="panel-header">
-            <h2>NEUEN OPERATIONSRAUM ERSTELLEN</h2>
-            <span className="panel-tag">{MODE_META[modeId].badge}</span>
+            <h2>{t('lobby.createTitle')}</h2>
+            <span className="panel-tag">{t(`mode.${modeId}.badge` as TranslationKey)}</span>
           </div>
 
           <form onSubmit={handleCreateSubmit} className="cic-form">
             <div className="form-group">
-              <span className="cic-label">SPIELMODUS</span>
+              <span className="cic-label">{t('lobby.gameMode')}</span>
               <div className="mode-grid">
-                {(Object.keys(MODE_META) as GameModeId[]).map((id) => (
+                {GAME_MODE_IDS.map((id) => (
                   <button
                     key={id}
                     type="button"
@@ -209,17 +189,21 @@ export function LobbyBrowser({
                     onClick={() => applyModePreset(id)}
                   >
                     <div className="mode-card-top">
-                      <strong>{MODE_META[id].label}</strong>
-                      <span className="mode-card-badge">{MODE_META[id].badge}</span>
+                      <strong>{t(`mode.${id}.label` as TranslationKey)}</strong>
+                      <span className="mode-card-badge">
+                        {t(`mode.${id}.badge` as TranslationKey)}
+                      </span>
                     </div>
-                    <div className="mode-card-desc">{MODE_META[id].desc}</div>
+                    <div className="mode-card-desc">
+                      {t(`mode.${id}.desc` as TranslationKey)}
+                    </div>
                   </button>
                 ))}
               </div>
             </div>
 
             <div className="form-group">
-              <span className="cic-label">SICHTBARKEIT</span>
+              <span className="cic-label">{t('lobby.visibility')}</span>
               <div className="segmented-control">
                 <button
                   type="button"
@@ -229,7 +213,7 @@ export function LobbyBrowser({
                     setVisibility('public');
                   }}
                 >
-                  Öffentlich (Lobby)
+                  {t('lobby.publicOption')}
                 </button>
                 <button
                   type="button"
@@ -239,14 +223,14 @@ export function LobbyBrowser({
                     setVisibility('private');
                   }}
                 >
-                  Privat (Code)
+                  {t('lobby.privateOption')}
                 </button>
               </div>
             </div>
 
             {showCustomControls && (
               <div className="form-group">
-                <span className="cic-label">KARTENGRÖSSE ({boardSize}×{boardSize})</span>
+                <span className="cic-label">{t('lobby.boardSize', { size: boardSize })}</span>
                 <div className="chip-row">
                   {CUSTOM_BOARD_SIZES.map((sz) => (
                     <button
@@ -268,9 +252,10 @@ export function LobbyBrowser({
             {showBrSizePicker && (
               <div className="form-group">
                 <span className="cic-label">
-                  KARTENDICHTE (BEI {maxPlayers}P:{' '}
-                  {computeBattleRoyaleBoardSize(maxPlayers, brDensity)}×
-                  {computeBattleRoyaleBoardSize(maxPlayers, brDensity)})
+                  {t('lobby.brDensity', {
+                    players: maxPlayers,
+                    size: computeBattleRoyaleBoardSize(maxPlayers, brDensity)
+                  })}
                 </span>
                 <div className="segmented-control cols-2">
                   <button
@@ -282,7 +267,7 @@ export function LobbyBrowser({
                       setBoardSize(computeBattleRoyaleBoardSize(maxPlayers, 'compact'));
                     }}
                   >
-                    Kompakt (18 / 20 / 24)
+                    {t('lobby.brCompact')}
                   </button>
                   <button
                     type="button"
@@ -293,7 +278,7 @@ export function LobbyBrowser({
                       setBoardSize(computeBattleRoyaleBoardSize(maxPlayers, 'spacious'));
                     }}
                   >
-                    Weitläufig (22 / 26 / 30)
+                    {t('lobby.brSpacious')}
                   </button>
                 </div>
               </div>
@@ -301,7 +286,7 @@ export function LobbyBrowser({
 
             {(showCustomControls || modeId === 'battle_royale') && (
               <div className="form-group">
-                <span className="cic-label">MAX. SPIELER ({maxPlayers})</span>
+                <span className="cic-label">{t('lobby.maxPlayers', { count: maxPlayers })}</span>
                 <div className="chip-row">
                   {(modeId === 'battle_royale' ? [3, 4, 5, 6] : [2, 3, 4, 5, 6]).map((cnt) => (
                     <button
@@ -321,7 +306,7 @@ export function LobbyBrowser({
             )}
 
             <div className="form-group">
-              <span className="cic-label">ZUGREGEL</span>
+              <span className="cic-label">{t('lobby.turnRule')}</span>
               <div className="segmented-control cols-3">
                 <button
                   type="button"
@@ -331,7 +316,7 @@ export function LobbyBrowser({
                     setTurnRule('alternating');
                   }}
                 >
-                  Abwechselnd
+                  {t('lobby.turnAlternating')}
                 </button>
                 <button
                   type="button"
@@ -341,7 +326,7 @@ export function LobbyBrowser({
                     setTurnRule('streak_on_hit');
                   }}
                 >
-                  Treffer-Serie
+                  {t('lobby.turnStreak')}
                 </button>
                 <button
                   type="button"
@@ -351,13 +336,13 @@ export function LobbyBrowser({
                     setTurnRule('salvo');
                   }}
                 >
-                  Salven-Modus
+                  {t('lobby.turnSalvo')}
                 </button>
               </div>
             </div>
 
             <div className="form-group">
-              <span className="cic-label">ZUG-TIMER</span>
+              <span className="cic-label">{t('lobby.turnTimer')}</span>
               <div className="chip-row">
                 {TURN_TIMER_PRESETS.map((sec) => (
                   <button
@@ -369,7 +354,7 @@ export function LobbyBrowser({
                       setTurnTimerSeconds(sec);
                     }}
                   >
-                    {sec === 0 ? 'Aus' : `${sec}s`}
+                    {sec === 0 ? t('lobby.off') : `${sec}s`}
                   </button>
                 ))}
               </div>
@@ -377,7 +362,7 @@ export function LobbyBrowser({
 
             {showCustomControls && (
               <div className="form-group">
-                <span className="cic-label">INSEL-GENERIERUNG</span>
+                <span className="cic-label">{t('lobby.islandsGen')}</span>
                 <div className="chip-row">
                   {ISLAND_OPTIONS.map((opt) => (
                     <button
@@ -389,7 +374,7 @@ export function LobbyBrowser({
                         setIslandRatio(opt.value);
                       }}
                     >
-                      {opt.label}
+                      {t(opt.key)}
                     </button>
                   ))}
                 </div>
@@ -397,15 +382,15 @@ export function LobbyBrowser({
             )}
 
             <div className="form-group">
-              <span className="cic-label">KOMMANDANTEN-MODUS</span>
+              <span className="cic-label">{t('lobby.commanderMode')}</span>
               <div className="chip-row">
                 {(
                   [
-                    { id: 'none', label: 'Keine Kommandeure' },
-                    { id: 'shapes_only', label: 'Nur 2D-Schiffsformen' },
-                    { id: 'abilities_only', label: 'Nur Fähigkeiten' },
-                    { id: 'full', label: 'Formen + Fähigkeiten' }
-                  ] as const
+                    { id: 'none', key: 'lobby.cmdModeNone' },
+                    { id: 'shapes_only', key: 'lobby.cmdModeShapes' },
+                    { id: 'abilities_only', key: 'lobby.cmdModeAbilities' },
+                    { id: 'full', key: 'lobby.cmdModeFull' }
+                  ] as ReadonlyArray<{ id: CommanderModeId; key: TranslationKey }>
                 ).map((opt) => (
                   <button
                     key={opt.id}
@@ -416,14 +401,14 @@ export function LobbyBrowser({
                       setCommanderMode(opt.id);
                     }}
                   >
-                    {opt.label}
+                    {t(opt.key)}
                   </button>
                 ))}
               </div>
             </div>
 
             <div className="form-group">
-              <span className="cic-label">SEE-ARENA (FÜR ALLE IM RAUM)</span>
+              <span className="cic-label">{t('lobby.arenaAll')}</span>
               <div className="chip-row">
                 {ARENA_THEME_LIST.map((item) => (
                   <button
@@ -439,7 +424,7 @@ export function LobbyBrowser({
                       className="arena-swatch-dot"
                       style={{ background: item.swatch, display: 'inline-block', marginRight: 6 }}
                     />
-                    {item.shortLabel}
+                    {t(`theme.${item.id}.short` as TranslationKey)}
                   </button>
                 ))}
               </div>
@@ -447,7 +432,7 @@ export function LobbyBrowser({
 
             {(showBrSizePicker || showCustomControls) && (
               <div className="form-group">
-                <span className="cic-label">STURMZONE AKTIVIEREN (EIN / AUS)</span>
+                <span className="cic-label">{t('lobby.stormToggle')}</span>
                 <div className="segmented-control cols-2">
                   <button
                     type="button"
@@ -457,7 +442,7 @@ export function LobbyBrowser({
                       setStormEnabled(true);
                     }}
                   >
-                    Ein (Zufalls-Zentrum)
+                    {t('lobby.stormOn')}
                   </button>
                   <button
                     type="button"
@@ -467,7 +452,7 @@ export function LobbyBrowser({
                       setStormEnabled(false);
                     }}
                   >
-                    Aus (Kein Sturm)
+                    {t('lobby.stormOff')}
                   </button>
                 </div>
               </div>
@@ -480,7 +465,7 @@ export function LobbyBrowser({
                   checked={allowAdjacentShips}
                   onChange={(e) => setAllowAdjacentShips(e.target.checked)}
                 />
-                <span>Angrenzen erlaubt</span>
+                <span>{t('lobby.allowAdjacent')}</span>
               </label>
               <label className="cic-checkbox">
                 <input
@@ -488,7 +473,7 @@ export function LobbyBrowser({
                   checked={allowSpectators}
                   onChange={(e) => setAllowSpectators(e.target.checked)}
                 />
-                <span>Zuschauer erlauben</span>
+                <span>{t('lobby.allowSpectators')}</span>
               </label>
               {showCustomControls && (
                 <>
@@ -498,7 +483,7 @@ export function LobbyBrowser({
                       checked={minesEnabled}
                       onChange={(e) => setMinesEnabled(e.target.checked)}
                     />
-                    <span>Seeminen aktiv</span>
+                    <span>{t('lobby.minesActive')}</span>
                   </label>
                   <label className="cic-checkbox">
                     <input
@@ -506,7 +491,7 @@ export function LobbyBrowser({
                       checked={supplyCratesEnabled}
                       onChange={(e) => setSupplyCratesEnabled(e.target.checked)}
                     />
-                    <span>Versorgungskisten</span>
+                    <span>{t('lobby.crates')}</span>
                   </label>
                 </>
               )}
@@ -514,7 +499,7 @@ export function LobbyBrowser({
 
             <div className="form-group">
               <label htmlFor="create-pw" className="cic-label">
-                OPTIONALES PASSWORT
+                {t('lobby.optionalPassword')}
               </label>
               <input
                 id="create-pw"
@@ -523,12 +508,12 @@ export function LobbyBrowser({
                 maxLength={32}
                 value={createPassword}
                 onChange={(e) => setCreatePassword(e.target.value)}
-                placeholder="Leer lassen für offenen Zugang"
+                placeholder={t('lobby.passwordPlaceholder')}
               />
             </div>
 
             <button type="submit" className="cic-btn cic-btn-primary" disabled={busy}>
-              Raum initialisieren
+              {t('lobby.initRoom')}
             </button>
           </form>
         </section>
@@ -537,8 +522,8 @@ export function LobbyBrowser({
         <div className="lobby-right-stack">
           <section className="cic-panel">
             <div className="panel-header">
-              <h2>DIREKTBEITRITT PER RAUMCODE</h2>
-              <span className="panel-tag">4-STELLIG</span>
+              <h2>{t('lobby.directJoinTitle')}</h2>
+              <span className="panel-tag">{t('lobby.fourDigit')}</span>
             </div>
 
             <form onSubmit={handleJoinSubmit} className="cic-form">
@@ -550,7 +535,7 @@ export function LobbyBrowser({
                   value={joinCode}
                   onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
                   placeholder="K7M4"
-                  aria-label="4-stelliger Raumcode"
+                  aria-label={t('lobby.roomCodeAria')}
                 />
                 <input
                   type="password"
@@ -558,14 +543,14 @@ export function LobbyBrowser({
                   maxLength={32}
                   value={joinPassword}
                   onChange={(e) => setJoinPassword(e.target.value)}
-                  placeholder="Passwort (falls gesetzt)"
+                  placeholder={t('lobby.joinPasswordPlaceholder')}
                 />
                 <button
                   type="submit"
                   className="cic-btn cic-btn-primary"
                   disabled={busy || joinCode.trim().length < 4}
                 >
-                  Verbinden
+                  {t('lobby.connect')}
                 </button>
               </div>
               <label className="cic-checkbox">
@@ -574,29 +559,27 @@ export function LobbyBrowser({
                   checked={joinAsSpectator}
                   onChange={(e) => setJoinAsSpectator(e.target.checked)}
                 />
-                <span>Als Zuschauer (Spectator) beitreten</span>
+                <span>{t('lobby.joinAsSpectator')}</span>
               </label>
             </form>
           </section>
 
           <section className="cic-panel lobby-list-panel">
             <div className="panel-header">
-              <h2>ÖFFENTLICHE OPERATIONSRÄUME ({publicRooms.length})</h2>
+              <h2>{t('lobby.publicRoomsTitle', { count: publicRooms.length })}</h2>
               <button type="button" className="cic-btn cic-btn-ghost cic-btn-sm" onClick={onRefresh}>
-                Aktualisieren
+                {t('lobby.refresh')}
               </button>
             </div>
 
             {publicRooms.length === 0 ? (
-              <div className="empty-state">
-                Keine offenen Räume im Sektor. Erstelle links einen neuen Raum (inkl. KI-Bots für 1v1, 2v2 oder Battle Royale).
-              </div>
+              <div className="empty-state">{t('lobby.emptyRooms')}</div>
             ) : (
               <div className="room-table">
                 {publicRooms.map((room) => {
                   const isFull = room.playerCount >= room.maxPlayers || room.phase !== 'LOBBY';
                   const needsPwPrompt = selectedProtectedRoom === room.roomCode;
-                  const modeLabel = MODE_META[room.modeId]?.label ?? room.modeId;
+                  const modeLabel = t(`mode.${room.modeId}.label` as TranslationKey);
 
                   return (
                     <div key={room.roomCode} className="room-row">
@@ -606,7 +589,9 @@ export function LobbyBrowser({
                           <div className="room-host">
                             <strong>{room.hostName}</strong>
                             <span className="tag-inline is-accent">{modeLabel}</span>
-                            {room.hasPassword && <span className="tag-inline is-warn">PASSWORT</span>}
+                            {room.hasPassword && (
+                              <span className="tag-inline is-warn">{t('lobby.tagPassword')}</span>
+                            )}
                           </div>
                           <div className="room-meta">
                             <span>
@@ -614,26 +599,31 @@ export function LobbyBrowser({
                             </span>
                             <span>·</span>
                             <span>
-                              Spieler: {room.playerCount}/{room.maxPlayers}
+                              {t('lobby.playersCount', {
+                                current: room.playerCount,
+                                max: room.maxPlayers
+                              })}
                             </span>
                             {room.spectatorCount > 0 && (
                               <>
                                 <span>·</span>
-                                <span>Zuschauer: {room.spectatorCount}</span>
+                                <span>
+                                  {t('lobby.spectatorsCount', { count: room.spectatorCount })}
+                                </span>
                               </>
                             )}
                             <span>·</span>
                             <span>
                               {room.turnRule === 'salvo'
-                                ? 'Salven'
+                                ? t('lobby.turnSalvoShort')
                                 : room.turnRule === 'streak_on_hit'
-                                  ? 'Treffer-Serie'
-                                  : 'Abwechselnd'}
+                                  ? t('lobby.turnStreak')
+                                  : t('lobby.turnAlternating')}
                             </span>
                             {room.turnTimerSeconds > 0 && (
                               <>
                                 <span>·</span>
-                                <span>{room.turnTimerSeconds}s Timer</span>
+                                <span>{t('lobby.timerSec', { sec: room.turnTimerSeconds })}</span>
                               </>
                             )}
                           </div>
@@ -659,7 +649,7 @@ export function LobbyBrowser({
                               });
                             }}
                           >
-                            Beitreten
+                            {t('lobby.join')}
                           </button>
                         ) : room.allowSpectators ? (
                           <button
@@ -679,10 +669,10 @@ export function LobbyBrowser({
                               });
                             }}
                           >
-                            Zuschauen
+                            {t('lobby.spectate')}
                           </button>
                         ) : (
-                          <span className="tag-inline">VOLL</span>
+                          <span className="tag-inline">{t('lobby.full')}</span>
                         )}
                       </div>
 
@@ -691,7 +681,7 @@ export function LobbyBrowser({
                           <input
                             type="password"
                             className="cic-input cic-input-sm"
-                            placeholder="Raumpasswort eingeben..."
+                            placeholder={t('lobby.enterRoomPassword')}
                             value={quickPassword}
                             onChange={(e) => setQuickPassword(e.target.value)}
                           />
@@ -706,7 +696,7 @@ export function LobbyBrowser({
                               });
                             }}
                           >
-                            Bestätigen
+                            {t('lobby.confirm')}
                           </button>
                         </div>
                       )}

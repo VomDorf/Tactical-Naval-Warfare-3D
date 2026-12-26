@@ -12,6 +12,7 @@ import {
   type BattleRealtimeEvent,
   type Coord,
   type ErrorCode,
+  type I18nParams,
   type ShipPlacementInput,
   type ShotOutcomeDto
 } from '@schiffe/shared';
@@ -33,7 +34,7 @@ import { generateNeutralMines } from './modes/terrainGenerator.js';
 
 export type EngineResult<T> =
   | { ok: true; data: T; events: BattleRealtimeEvent[] }
-  | { ok: false; code: ErrorCode; message: string };
+  | { ok: false; code: ErrorCode; message: string; i18nKey?: string; i18nParams?: I18nParams };
 
 function makeHookContext(room: InternalRoomState, player: InternalPlayerState): CommanderHookContext {
   return {
@@ -101,7 +102,9 @@ export class BattleEngine {
       return {
         ok: false,
         code: 'INVALID_PLACEMENT',
-        message: check.reason ?? 'Ungültige Flottenaufstellung.'
+        message: check.reason ?? 'Ungültige Flottenaufstellung.',
+        ...(check.reasonCode ? { i18nKey: check.reasonCode } : {}),
+        ...(check.reasonParams ? { i18nParams: check.reasonParams } : {})
       };
     }
 
@@ -144,7 +147,9 @@ export class BattleEngine {
           return {
             ok: false,
             code: 'INVALID_PLACEMENT',
-            message: collisionCheck.reason ?? 'Kollision mit einer anderen Flotte in der Arena.'
+            message: collisionCheck.reason ?? 'Kollision mit einer anderen Flotte in der Arena.',
+            ...(collisionCheck.reasonCode ? { i18nKey: collisionCheck.reasonCode } : {}),
+            ...(collisionCheck.reasonParams ? { i18nParams: collisionCheck.reasonParams } : {})
           };
         }
       }
@@ -171,7 +176,9 @@ export class BattleEngine {
         return {
           ok: false,
           code: 'INVALID_PLACEMENT',
-          message: decoyCheck.reason ?? 'Ungültige Position für die Köderboje.'
+          message: decoyCheck.reason ?? 'Ungültige Position für die Köderboje.',
+          ...(decoyCheck.reasonCode ? { i18nKey: decoyCheck.reasonCode } : {}),
+          ...(decoyCheck.reasonParams ? { i18nParams: decoyCheck.reasonParams } : {})
         };
       }
       validatedDecoy = { ...decoyCoord };
@@ -277,7 +284,9 @@ export class BattleEngine {
       appendBattleLog(state, {
         kind: 'system',
         actorId: firstPlayer.id,
-        message: `Gefecht eröffnet. ${firstPlayer.name} hat die Initiative.`
+        message: `Gefecht eröffnet. ${firstPlayer.name} hat die Initiative.`,
+        i18nKey: 'log.battleStarted',
+        i18nParams: { player: firstPlayer.name }
       });
     }
 
@@ -326,7 +335,9 @@ export class BattleEngine {
       appendBattleLog(state, {
         kind: 'system',
         actorId: timedOutPlayer.id,
-        message: `${timedOutPlayer.name} hat das Zeitlimit überschritten — Zug verfällt.`
+        message: `${timedOutPlayer.name} hat das Zeitlimit überschritten — Zug verfällt.`,
+        i18nKey: 'log.turnTimeout',
+        i18nParams: { player: timedOutPlayer.name }
       });
     }
 
@@ -384,7 +395,17 @@ export class BattleEngine {
         ? `Gefecht beendet — Team ${victory.winnerTeamId.toUpperCase()} erringt den Sieg!`
         : winner
           ? `Gefecht beendet — ${winner.name} erringt den Sieg!`
-          : 'Gefecht beendet.'
+          : 'Gefecht beendet.',
+      i18nKey: victory.winnerTeamId
+        ? 'log.victoryTeam'
+        : winner
+          ? 'log.victoryPlayer'
+          : 'log.victoryGeneric',
+      i18nParams: victory.winnerTeamId
+        ? { team: victory.winnerTeamId.toUpperCase() }
+        : winner
+          ? { player: winner.name }
+          : undefined
     });
 
     events.push({
@@ -432,7 +453,9 @@ export class BattleEngine {
       return {
         ok: false,
         code: 'ABILITY_ON_COOLDOWN',
-        message: `Fähigkeit regeneriert noch (${caster.commander.cooldownRemaining} Zug/Züge).`
+        message: `Fähigkeit regeneriert noch (${caster.commander.cooldownRemaining} Zug/Züge).`,
+        i18nKey: 'error.abilityCooldown',
+        i18nParams: { turns: caster.commander.cooldownRemaining }
       };
     }
 
@@ -443,7 +466,9 @@ export class BattleEngine {
       return {
         ok: false,
         code: 'INSUFFICIENT_ENERGY',
-        message: `Nicht genug Energie (${caster.commander.energy}/${abilityMeta.energyCost}).`
+        message: `Nicht genug Energie (${caster.commander.energy}/${abilityMeta.energyCost}).`,
+        i18nKey: 'error.insufficientEnergy',
+        i18nParams: { current: caster.commander.energy, cost: abilityMeta.energyCost }
       };
     }
 
@@ -452,7 +477,9 @@ export class BattleEngine {
       return {
         ok: false,
         code: exec.errorCode ?? 'INVALID_ABILITY_TARGET',
-        message: exec.errorMessage ?? 'Fähigkeit konnte nicht ausgeführt werden.'
+        message: exec.errorMessage ?? 'Fähigkeit konnte nicht ausgeführt werden.',
+        ...(exec.errorKey ? { i18nKey: exec.errorKey } : {}),
+        ...(exec.errorParams ? { i18nParams: exec.errorParams } : {})
       };
     }
 
@@ -471,7 +498,9 @@ export class BattleEngine {
         actorId: caster.id,
         ...(input.targetPlayerId ? { targetId: input.targetPlayerId } : {}),
         ...(input.coord ? { coord: { ...input.coord } } : {}),
-        message: exec.publicLogMessage
+        message: exec.publicLogMessage,
+        ...(exec.publicLogKey ? { i18nKey: exec.publicLogKey } : {}),
+        ...(exec.publicLogParams ? { i18nParams: exec.publicLogParams } : {})
       });
     }
 
@@ -502,6 +531,8 @@ export class BattleEngine {
         remainingEnergy: caster.commander.energy,
         cooldownTurns: caster.commander.cooldownRemaining,
         summary: exec.casterSummary ?? `${abilityMeta.name} ausgeführt.`,
+        ...(exec.casterSummaryKey ? { summaryKey: exec.casterSummaryKey } : {}),
+        ...(exec.casterSummaryParams ? { summaryParams: exec.casterSummaryParams } : {}),
         ...(exec.intelZone ? { intelZone: exec.intelZone } : {}),
         ...(exec.salvoImpacts ? { salvoImpacts: exec.salvoImpacts } : {}),
         ...(exec.repairedCoord ? { repairedCoord: exec.repairedCoord } : {}),
@@ -589,26 +620,37 @@ export class BattleEngine {
 
     if (!targetCheck.targetable) {
       if (targetCheck.reason === 'out_of_bounds') {
-        return { ok: false, code: 'OUT_OF_BOUNDS', message: 'Koordinate außerhalb des Spielfelds.' };
+        return {
+          ok: false,
+          code: 'OUT_OF_BOUNDS',
+          message: 'Koordinate außerhalb des Spielfelds.',
+          i18nKey: 'error.OUT_OF_BOUNDS'
+        };
       }
       if (targetCheck.reason === 'island') {
         return {
           ok: false,
           code: 'INVALID_TARGET',
-          message: `Koordinate ${formatCoord(coord)} ist eine Insel und kann nicht beschossen werden.`
+          message: `Koordinate ${formatCoord(coord)} ist eine Insel und kann nicht beschossen werden.`,
+          i18nKey: 'error.islandTarget',
+          i18nParams: { coord: formatCoord(coord) }
         };
       }
       if (targetCheck.reason === 'own_ship') {
         return {
           ok: false,
           code: 'INVALID_TARGET',
-          message: `Koordinate ${formatCoord(coord)} gehört zu deiner eigenen Flotte.`
+          message: `Koordinate ${formatCoord(coord)} gehört zu deiner eigenen Flotte.`,
+          i18nKey: 'error.ownShipTarget',
+          i18nParams: { coord: formatCoord(coord) }
         };
       }
       return {
         ok: false,
         code: 'CELL_ALREADY_TARGETED',
-        message: `Koordinate ${formatCoord(coord)} wurde bereits beschossen.`
+        message: `Koordinate ${formatCoord(coord)} wurde bereits beschossen.`,
+        i18nKey: 'error.cellAlreadyTargeted',
+        i18nParams: { coord: formatCoord(coord) }
       };
     }
 

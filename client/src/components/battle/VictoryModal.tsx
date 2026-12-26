@@ -1,4 +1,6 @@
-import { TEAM_LABELS, type SanitizedRoomState } from '@schiffe/shared';
+import type { SanitizedRoomState } from '@schiffe/shared';
+import { useI18n } from '../../i18n/LanguageContext.js';
+import type { TranslationKey } from '../../i18n/index.js';
 
 export interface VictoryModalProps {
   room: SanitizedRoomState;
@@ -11,6 +13,7 @@ export function VictoryModal({
   onVoteRematch,
   onReturnToLobby
 }: VictoryModalProps) {
+  const { t } = useI18n();
   const winner = room.players.find((p) => p.id === room.winnerId) ?? null;
   const me = room.players.find((p) => p.id === room.viewerId) ?? null;
   const isSpectator = room.viewerRole === 'spectator';
@@ -25,17 +28,17 @@ export function VictoryModal({
   const totalPlayers = room.players.length;
 
   const winnerLabel = room.winnerTeamId
-    ? TEAM_LABELS[room.winnerTeamId]
-    : winner?.name ?? 'Unbekannt';
+    ? t(`team.${room.winnerTeamId}` as TranslationKey)
+    : winner?.name ?? t('victory.unknown');
 
   const reasonText =
     room.victoryReason === 'opponent_forfeit'
-      ? 'Sieg durch Aufgabe / Verbindungsabbruch.'
+      ? t('victory.reasonForfeit')
       : room.victoryReason === 'team_victory'
-        ? `${winnerLabel} hat die gegnerische Flotte vollständig neutralisiert.`
+        ? t('victory.reasonTeam', { winner: winnerLabel })
         : room.victoryReason === 'last_standing'
-          ? 'Letzte überlebende Flotte in der Arena.'
-          : 'Vollständige Vernichtung der gegnerischen Flotte.';
+          ? t('victory.reasonLastStanding')
+          : t('victory.reasonDestroyed');
 
   return (
     <section
@@ -43,13 +46,13 @@ export function VictoryModal({
     >
       <div className="victory-top">
         <div>
-          <div className="cic-label">GEFECHTSAUSGANG // VOLLSTÄNDIGE FLOTTENAUFDECKUNG AKTIV</div>
+          <div className="cic-label">{t('victory.kicker')}</div>
           <h2 className="victory-headline">
             {isSpectator
-              ? `SIEGER: ${winnerLabel.toUpperCase()}`
+              ? t('victory.spectatorHeadline', { winner: winnerLabel.toUpperCase() })
               : isWinner
-                ? 'OPERATION ERFOLGREICH — SIEG!'
-                : `NIEDERLAGE — ${winnerLabel} GEWINNT`}
+                ? t('victory.winHeadline')
+                : t('victory.loseHeadline', { winner: winnerLabel })}
           </h2>
           <div className="victory-sub">{reasonText}</div>
         </div>
@@ -63,15 +66,15 @@ export function VictoryModal({
               onClick={onVoteRematch}
             >
               {me.rematchAccepted
-                ? `Rematch bestätigt (${acceptedCount}/${totalPlayers})`
-                : `Rematch im selben Raum (${acceptedCount}/${totalPlayers})`}
+                ? t('victory.rematchConfirmed', { accepted: acceptedCount, total: totalPlayers })
+                : t('victory.rematchVote', { accepted: acceptedCount, total: totalPlayers })}
             </button>
             <button
               type="button"
               className="cic-btn cic-btn-secondary"
               onClick={onReturnToLobby}
             >
-              Zurück zur Raum-Lobby
+              {t('victory.returnLobby')}
             </button>
           </div>
         )}
@@ -81,15 +84,15 @@ export function VictoryModal({
         <table className="stats-table">
           <thead>
             <tr>
-              <th>KOMMANDANT</th>
-              {room.modeConfig.teamsEnabled && <th>TEAM</th>}
-              <th>SCHÜSSE</th>
-              <th>TREFFER</th>
-              <th>QUOTE</th>
-              <th>VERSENKT</th>
-              <th>VERLUSTE</th>
-              <th>FÄHIGK.</th>
-              <th>MINEN/KISTEN</th>
+              <th>{t('victory.colCommander')}</th>
+              {room.modeConfig.teamsEnabled && <th>{t('victory.colTeam')}</th>}
+              <th>{t('victory.colShots')}</th>
+              <th>{t('victory.colHits')}</th>
+              <th>{t('victory.colAccuracy')}</th>
+              <th>{t('victory.colSunk')}</th>
+              <th>{t('victory.colLost')}</th>
+              <th>{t('victory.colAbilities')}</th>
+              <th>{t('victory.colMinesCrates')}</th>
             </tr>
           </thead>
           <tbody>
@@ -101,10 +104,12 @@ export function VictoryModal({
                 <tr key={st.playerId} className={rowWinner ? 'is-winner-row' : ''}>
                   <td>
                     <strong>{st.playerName}</strong>
-                    {rowWinner && <span className="tag-inline is-accent">SIEGER</span>}
+                    {rowWinner && (
+                      <span className="tag-inline is-accent">{t('victory.winnerTag')}</span>
+                    )}
                   </td>
                   {room.modeConfig.teamsEnabled && (
-                    <td>{st.teamId ? TEAM_LABELS[st.teamId] : '—'}</td>
+                    <td>{st.teamId ? t(`team.${st.teamId}` as TranslationKey) : '—'}</td>
                   )}
                   <td>{st.shotsFired}</td>
                   <td>{st.hits}</td>

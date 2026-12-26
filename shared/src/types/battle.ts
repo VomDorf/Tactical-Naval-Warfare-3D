@@ -1,4 +1,4 @@
-import type { Coord, Orientation, SunkShipDto } from './common.js';
+import type { Coord, I18nParams, Orientation, SunkShipDto } from './common.js';
 import type {
   AbilityId,
   IntelZoneDto,
@@ -61,6 +61,8 @@ export interface AbilityOutcomeDto {
   remainingEnergy: number;
   cooldownTurns: number;
   summary: string;
+  summaryKey?: string;
+  summaryParams?: I18nParams;
   /** Valkyrie 3x3 sonar sweep intel (Fog-of-War safe; null count if jammed by Aegis). */
   intelZone?: IntelZoneDto;
   /** Kraken 5-cell cross salvo impact list. */
@@ -98,6 +100,8 @@ export interface BattleLogEntry {
   coord?: Coord;
   result?: ShotResultKind;
   message: string;
+  i18nKey?: string;
+  i18nParams?: I18nParams;
 }
 
 export interface StormDamageCellDto {

@@ -5,6 +5,7 @@ import type {
   Coord,
   CrossSalvoImpactDto,
   ErrorCode,
+  I18nParams,
   IntelZoneDto,
   ShotResultKind
 } from '@schiffe/shared';
@@ -31,8 +32,14 @@ export interface AbilityExecutionResult {
   ok: boolean;
   errorCode?: ErrorCode;
   errorMessage?: string;
+  errorKey?: string;
+  errorParams?: I18nParams;
   publicLogMessage?: string;
+  publicLogKey?: string;
+  publicLogParams?: I18nParams;
   casterSummary?: string;
+  casterSummaryKey?: string;
+  casterSummaryParams?: I18nParams;
   intelZone?: IntelZoneDto;
   salvoImpacts?: CrossSalvoImpactDto[];
   repairedCoord?: Coord;

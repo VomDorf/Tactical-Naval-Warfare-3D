@@ -4,6 +4,7 @@ import {
   type BattleRealtimeEvent,
   type ChatMessageDto,
   type GameModeConfig,
+  type I18nParams,
   type MapPingDto,
   type ParticipantRole,
   type PublicRoomSummary,
@@ -23,7 +24,7 @@ export interface RoomManagerHooks {
   broadcastEventToRoom?: (roomCode: string, event: BattleRealtimeEvent) => void;
   broadcastNoticeToRoom?: (
     roomCode: string,
-    notice: { level: 'info' | 'warn'; message: string }
+    notice: { level: 'info' | 'warn'; message: string; i18nKey?: string; i18nParams?: I18nParams }
   ) => void;
   broadcastLobbyList?: (rooms: PublicRoomSummary[]) => void;
 }

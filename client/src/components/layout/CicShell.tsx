@@ -1,6 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import type { RoomPhase } from '@schiffe/shared';
 import { soundEngine } from '../../audio/index.js';
+import { useI18n } from '../../i18n/LanguageContext.js';
+import type { TranslationKey } from '../../i18n/index.js';
 import type { ToastNotice } from '../../state/useGameStore.js';
 import { ARENA_THEME_LIST, useArenaTheme } from '../../themes/arenaThemes.js';
 import { MenuOceanBackdrop } from '../board/three/MenuOceanBackdrop.js';
@@ -15,13 +17,6 @@ export interface CicShellProps {
   children: ReactNode;
 }
 
-const PHASE_LABELS: Record<RoomPhase, string> = {
-  LOBBY: 'Lobby',
-  PLACEMENT: 'Aufstellung',
-  BATTLE: 'Gefecht',
-  FINISHED: 'Auswertung'
-};
-
 export function CicShell({
   connected,
   roomCode,
@@ -31,6 +26,7 @@ export function CicShell({
   onLeaveRoom,
   children
 }: CicShellProps) {
+  const { locale, setLocale, t } = useI18n();
   const [sfxMuted, setSfxMuted] = useState<boolean>(() => soundEngine.isSfxMuted());
   const [sfxVolume, setSfxVolume] = useState<number>(() =>
     Math.round(soundEngine.getSfxVolume() * 100)
@@ -110,48 +106,82 @@ export function CicShell({
             </svg>
           </div>
           <div className="cic-brand-text">
-            <span className="cic-brand-title">Schiffe Versenken</span>
-            {!isBattleMode && <span className="cic-brand-sub">Seegefecht</span>}
+            <span className="cic-brand-title">{t('app.brandTitle')}</span>
+            {!isBattleMode && <span className="cic-brand-sub">{t('app.brandSub')}</span>}
           </div>
         </div>
 
         <div className="cic-telemetry">
+          {/* Compact DE | EN Language Switcher */}
+          <div className="lang-toggle" role="group" aria-label={t('header.langAria')}>
+            <button
+              type="button"
+              className={`lang-toggle-btn ${locale === 'de' ? 'is-active' : ''}`}
+              onClick={() => {
+                soundEngine.uiClick();
+                setLocale('de');
+              }}
+            >
+              DE
+            </button>
+            <span className="lang-toggle-sep" aria-hidden="true">|</span>
+            <button
+              type="button"
+              className={`lang-toggle-btn ${locale === 'en' ? 'is-active' : ''}`}
+              onClick={() => {
+                soundEngine.uiClick();
+                setLocale('en');
+              }}
+            >
+              EN
+            </button>
+          </div>
+
           {/* 4-Arena Theme Switcher */}
           {isRoomSynced ? (
-            <span className="nav-meta-chip" title={`See-Arena: ${theme.label}`}>
+            <span
+              className="nav-meta-chip"
+              title={t('header.arenaTitle', {
+                label: t(`theme.${theme.id}.label` as TranslationKey)
+              })}
+            >
               <span className="arena-swatch-dot" style={{ background: theme.swatch }} />
-              {theme.shortLabel}
+              {t(`theme.${theme.id}.short` as TranslationKey)}
             </span>
           ) : (
-            <div className="arena-switcher" role="group" aria-label="See-Arena auswählen">
+            <div className="arena-switcher" role="group" aria-label={t('header.arenaSelectAria')}>
               {ARENA_THEME_LIST.map((item) => (
                 <button
                   key={item.id}
                   type="button"
                   className={`arena-swatch-btn ${themeId === item.id ? 'is-active' : ''}`}
-                  title={`See-Arena: ${item.label}`}
+                  title={t('header.arenaTitle', {
+                    label: t(`theme.${item.id}.label` as TranslationKey)
+                  })}
                   onClick={() => {
                     soundEngine.uiClick();
                     setThemeId(item.id);
                   }}
                 >
                   <span className="arena-swatch-dot" style={{ background: item.swatch }} />
-                  <span className="arena-swatch-label">{item.shortLabel}</span>
+                  <span className="arena-swatch-label">
+                    {t(`theme.${item.id}.short` as TranslationKey)}
+                  </span>
                 </button>
               ))}
             </div>
           )}
 
-          <div className="cic-audio-ctrl" title="Audio-Steuerung (Gefecht & Meer getrennt)">
+          <div className="cic-audio-ctrl" title={t('header.audioTooltip')}>
             <div className="cic-audio-bus">
               <button
                 type="button"
                 className={`cic-audio-btn ${sfxMuted || sfxVolume === 0 ? 'is-muted' : ''}`}
                 onClick={handleToggleSfxMute}
-                aria-label={sfxMuted ? 'Gefechts-SFX einschalten' : 'Gefechts-SFX stummschalten'}
-                title={sfxMuted ? 'Gefechts-SFX einschalten' : 'Gefechts-SFX stummschalten'}
+                aria-label={sfxMuted ? t('header.sfxEnable') : t('header.sfxMute')}
+                title={sfxMuted ? t('header.sfxEnable') : t('header.sfxMute')}
               >
-                {sfxMuted || sfxVolume === 0 ? 'SFX Aus' : 'Gefecht'}
+                {sfxMuted || sfxVolume === 0 ? t('header.sfxOff') : t('header.sfxLabel')}
               </button>
               <input
                 type="range"
@@ -161,7 +191,7 @@ export function CicShell({
                 value={sfxMuted ? 0 : sfxVolume}
                 onChange={(e) => handleSfxVolumeChange(Number(e.target.value))}
                 className="cic-volume-slider"
-                aria-label="Lautstärke Gefecht / SFX"
+                aria-label={t('header.sfxVolumeAria')}
               />
             </div>
 
@@ -172,10 +202,10 @@ export function CicShell({
                 type="button"
                 className={`cic-audio-btn ${ambienceMuted || ambienceVolume === 0 ? 'is-muted' : ''}`}
                 onClick={handleToggleAmbienceMute}
-                aria-label={ambienceMuted ? 'Meeresrauschen einschalten' : 'Meeresrauschen stummschalten'}
-                title={ambienceMuted ? 'Meeresrauschen einschalten' : 'Meeresrauschen stummschalten'}
+                aria-label={ambienceMuted ? t('header.oceanEnable') : t('header.oceanMute')}
+                title={ambienceMuted ? t('header.oceanEnable') : t('header.oceanMute')}
               >
-                {ambienceMuted || ambienceVolume === 0 ? 'Meer Aus' : 'Meer'}
+                {ambienceMuted || ambienceVolume === 0 ? t('header.oceanOff') : t('header.oceanLabel')}
               </button>
               <input
                 type="range"
@@ -185,33 +215,38 @@ export function CicShell({
                 value={ambienceMuted ? 0 : ambienceVolume}
                 onChange={(e) => handleAmbienceVolumeChange(Number(e.target.value))}
                 className="cic-volume-slider"
-                aria-label="Lautstärke Meer / Wellen"
+                aria-label={t('header.oceanVolumeAria')}
               />
             </div>
           </div>
 
-          <span className={`nav-status-dot ${connected ? 'is-online' : 'is-offline'}`} title={connected ? 'Verbunden' : 'Verbinde neu...'}>
+          <span
+            className={`nav-status-dot ${connected ? 'is-online' : 'is-offline'}`}
+            title={connected ? t('header.connected') : t('header.reconnecting')}
+          >
             <span className="cic-status-led" />
-            {!isBattleMode && <span>{connected ? 'Verbunden' : 'Reconnect'}</span>}
+            {!isBattleMode && (
+              <span>{connected ? t('header.connected') : t('header.reconnectShort')}</span>
+            )}
           </span>
 
           {roomCode && (
             <span className="nav-meta-chip is-code">
-              Raum <strong>{roomCode}</strong>
+              {t('header.room')} <strong>{roomCode}</strong>
             </span>
           )}
 
           {phase && !isBattleMode && (
-            <span className="nav-meta-chip">{PHASE_LABELS[phase]}</span>
+            <span className="nav-meta-chip">{t(`phase.${phase}` as TranslationKey)}</span>
           )}
 
           {viewerRole === 'spectator' && (
-            <span className="nav-meta-chip">Zuschauer</span>
+            <span className="nav-meta-chip">{t('header.spectator')}</span>
           )}
 
           {roomCode && onLeaveRoom && (
             <button type="button" className="cic-btn cic-btn-ghost cic-btn-sm" onClick={onLeaveRoom}>
-              Verlassen
+              {t('header.leave')}
             </button>
           )}
         </div>
