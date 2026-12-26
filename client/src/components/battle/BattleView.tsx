@@ -900,8 +900,29 @@ export function BattleView({
   const displayedPlayer =
     activeView === 'target' ? activeEnemyPlayer : activeFriendlyPlayer;
 
+  const canShoot = Boolean(
+    isMyTurn &&
+      !isFinished &&
+      !holdActive &&
+      !cloudTransition &&
+      !firing &&
+      (isSharedBoard ||
+        (activeView === 'target' && !activeEnemyPlayer?.eliminated) ||
+        (activeView === 'own' &&
+          abilityMode &&
+          isSelfBoardAbility &&
+          activeFriendlyPlayer?.id === me?.id))
+  );
+
+  // Immediately clear any lingering hover coordinate when shooting/interacting is disallowed
+  useEffect(() => {
+    if (!canShoot) {
+      setHoverCoord(null);
+    }
+  }, [canShoot]);
+
   const displayedGhostCells: GhostCellOverlay[] = useMemo(() => {
-    if (!isMyTurn || !displayedBoard) return [];
+    if (!canShoot || !displayedBoard) return [];
 
     if (activeView === 'own' && !isSharedBoard) {
       if (!isSelfBoardAbility || !me || activeFriendlyPlayer?.id !== me.id) return [];
@@ -959,9 +980,9 @@ export function BattleView({
     activeView,
     buildSelfAbilityGhosts,
     canActivateAbility,
+    canShoot,
     displayedBoard,
     hoverCoord,
-    isMyTurn,
     isSelfBoardAbility,
     isSharedBoard,
     me,
@@ -1189,21 +1210,11 @@ export function BattleView({
       !hoverTargetCheck.targetable
   );
   const suppressIslandTarget =
+    !canShoot ||
     (isHoveringIsland && !(abilityMode && activeAbility?.id === 'sonar_sweep')) ||
     isHoveringLockedShotCell;
 
-  const boardIsInteractive = Boolean(
-    isMyTurn &&
-      !isFinished &&
-      !holdActive &&
-      !cloudTransition &&
-      (isSharedBoard ||
-        (activeView === 'target' && !activeEnemyPlayer?.eliminated) ||
-        (activeView === 'own' &&
-          abilityMode &&
-          isSelfBoardAbility &&
-          activeFriendlyPlayer?.id === me?.id))
-  );
+  const boardIsInteractive = canShoot;
 
   const perspectiveLabel = isSharedBoard
     ? t('battle.perspectiveBr', {
@@ -1296,16 +1307,18 @@ export function BattleView({
               ? Boolean((isSharedBoard ? me : activeFriendlyPlayer)?.commander.jammingActive)
               : false
           }
-          interactive={boardIsInteractive && !cloudTransition}
+          interactive={boardIsInteractive}
           pingModeActive={pingMode}
           largeBoard={isSharedBoard}
           suppressHoverReticle={suppressIslandTarget}
           cursorStyle={
-            suppressIslandTarget
+            !canShoot
               ? 'not-allowed'
-              : activeView === 'target' || isSharedBoard
-                ? 'crosshair'
-                : 'pointer'
+              : suppressIslandTarget && hoverCoord
+                ? 'not-allowed'
+                : activeView === 'target' || isSharedBoard
+                  ? 'crosshair'
+                  : 'pointer'
           }
           onCellClick={handleCellClick}
           onCellRightClick={() => {

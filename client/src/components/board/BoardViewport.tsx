@@ -241,6 +241,14 @@ export function BoardViewport({
 
   const lastSweepIdRef = useRef<number>(0);
 
+  // Immediately clear hover state when board becomes non-interactive (enemy turn, hold, clouds)
+  useEffect(() => {
+    if (!interactive && hoverCoordRef.current !== null) {
+      hoverCoordRef.current = null;
+      onCellHover?.(null);
+    }
+  }, [interactive, onCellHover]);
+
   // Execute explicit "Through the Clouds" camera choreography driven by BattleView
   useEffect(() => {
     if (!sweepCommand || sweepCommand.id === lastSweepIdRef.current) return;

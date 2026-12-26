@@ -893,7 +893,7 @@ export class BoardScene3D {
     this.terrainAndMarkers.syncIntelAndPings(state.intelZones, state.mapPings);
     this.terrainAndMarkers.update(timeSec, dtSec);
 
-    this.redrawAxisLabels(state.hoverCoord);
+    this.redrawAxisLabels(state.suppressHoverReticle ? null : state.hoverCoord);
 
     // Animate ships (wave buoyancy, capsize, rotating radars & firing turrets)
     const turretState = this.combatEffects.getTurretState();
