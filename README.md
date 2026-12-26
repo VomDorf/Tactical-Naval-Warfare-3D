@@ -1,42 +1,85 @@
-# Tactical Naval Warfare 3D (Schiffe Versenken · Port 4112)
+<div align="center">
 
-Echtzeit-Multiplayer-Schiffeversenken mit Three.js-3D-Ozean, Kommandanten-Fähigkeiten, KI-Gegnern, 2v2-Teamduellen und Battle-Royale-Modus. Läuft als schlanker Single-Port-Docker-Container auf **Port `4112`** (gebunden an `127.0.0.1` für den Reverse-Proxy).
+# Tactical Naval Warfare 3D
+
+**Real-time multiplayer 3D naval strategy game built with Three.js, React, and Socket.IO — ready to self-host in seconds via Docker.**
+
+[![CI](https://github.com/VomDorf/Tactical-Naval-Warfare-3D/actions/workflows/ci.yml/badge.svg)](https://github.com/VomDorf/Tactical-Naval-Warfare-3D/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Node.js](https://img.shields.io/badge/Node.js-20%2B-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
+[![Three.js](https://img.shields.io/badge/Three.js-WebGL-000000?logo=threedotjs&logoColor=white)](https://threejs.org/)
+[![Docker](https://img.shields.io/badge/Docker-Ready-2496ED?logo=docker&logoColor=white)](Dockerfile)
+
+<br />
+
+![Tactical Naval Warfare 3D — Live Battle](docs/screenshots/hero-battle.png)
+
+</div>
 
 ---
 
-## 1. Schnellstart auf dem Server (Docker Compose)
+## Features
 
-Voraussetzungen: **Docker** & **Docker Compose** (`docker compose version`).
+- **Real-Time 3D Ocean & Combat VFX** — Custom Three.js water shader with dynamic waves, foam, procedural islands, 3D warship models, projectile arcs, explosions, and cinematic *"Through the Clouds"* turn transitions.
+- **Multiple Game Modes** — Classic **1v1**, **2v2 Team Duels** (with flank-attack unlock), **Battle Royale** (3–6 players on a shared shrinking-storm arena with supply crates & sea mines), and **Custom** rulesets.
+- **5 Playable Commanders** — *Ironclad*, *Valkyrie*, *Kraken*, *Mirage*, and *Aegis*, each with passive traits, active tactical abilities (Emergency Repair, 3×3 Sonar Sweep, Cross Salvo, Evasive Maneuver, Sea Mines), and optional asymmetric 2D ship shapes.
+- **4 Synchronized Arena Themes** — *Classic Ocean*, *Caribbean Atoll*, *Arctic Sea*, and *Sunset Fleet*, dynamically adapting skyboxes, water shaders, lighting, islands, and cloud transitions for all players.
+- **Smart Hunt-and-Target AI Bots** — Play solo or fill open 2v2 / Battle Royale slots with AI opponents that use commander abilities and human-paced turn timing.
+- **Spectators, Reconnect & Team Comms** — Fog-of-war-safe spectator mode, seamless session reconnection, tactical map pings, and team/all room chat.
+- **Single-Port Docker Deployment** — Runs on one port (`4112`, bound to `127.0.0.1`) with built-in healthcheck, subpath support (`BASE_PATH`), and zero external database requirements.
+
+---
+
+## Screenshots
+
+| Commander Lobby & Arena Selection | Battle Royale 3D Arena |
+| :---: | :---: |
+| ![Lobby and Commanders](docs/screenshots/lobby-commanders.png) | ![Battle Royale Arena](docs/screenshots/battle-royale.png) |
+
+---
+
+## Quick Start (Docker — Port 4112)
+
+Prerequisites: **Docker** and **Docker Compose** (`docker compose version`).
 
 ```bash
-# 1. Repository klonen
-git clone https://github.com/VomDorf/Tactical-Naval-Warfare-3D.git schiffeversenken
-cd schiffeversenken
+# 1. Clone the repository
+git clone https://github.com/VomDorf/Tactical-Naval-Warfare-3D.git
+cd Tactical-Naval-Warfare-3D
 
-# 2. Konfiguration anlegen (Standard: Port 4112, BASE_PATH=/)
+# 2. Create environment configuration (default: port 4112, BASE_PATH=/)
 cp .env.example .env
 
-# 3. Container bauen und im Hintergrund starten
+# 3. Build and start in detached mode
 docker compose up -d --build
 
-# 4. Healthcheck prüfen (muss {"status":"ok",...} liefern)
+# 4. Verify healthcheck (returns {"status":"ok",...})
 curl -fsS http://127.0.0.1:4112/health
 ```
 
-Container-Status und Logs prüfen:
+Open `http://127.0.0.1:4112` in your browser (or expose it via a reverse proxy below).
 
-```bash
-docker compose ps
-docker compose logs -f
-```
+### Environment Variables (`.env`)
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `HOST_PORT` | `4112` | Host port bound to `127.0.0.1` (`127.0.0.1:${HOST_PORT:-4112}:4112`) |
+| `PORT` | `4112` | Internal Express & Socket.IO server port inside the container |
+| `BASE_PATH` | `/` | Public base path (`/` for subdomain, e.g. `/naval` for subpath hosting) |
+| `RECONNECT_GRACE_MS` | `120000` | Reconnect grace window during active matches (ms) |
+| `ROOM_IDLE_TTL_MS` | `1800000` | Automatic cleanup timeout for idle rooms (ms) |
 
 ---
 
-## 2. Reverse-Proxy einrichten (Port 4112 + WebSockets)
+## Nginx Reverse Proxy & WebSockets
 
-### Variante A: Klassisches Nginx (Subdomain, z. B. `schiffe.example.com`)
+<details>
+<summary><strong>Click to expand Nginx &amp; Nginx Proxy Manager configuration (Port 4112 + Socket.IO)</strong></summary>
 
-Die vollständige Vorlage liegt in [`nginx.conf.example`](nginx.conf.example). Minimal-Konfiguration für `/etc/nginx/sites-available/schiffe.example.com`:
+### Option A: Standard Nginx (Subdomain)
+
+A full template is included in [`nginx.conf.example`](nginx.conf.example). Minimal `/etc/nginx/sites-available/naval.example.com`:
 
 ```nginx
 map $http_upgrade $connection_upgrade {
@@ -46,17 +89,16 @@ map $http_upgrade $connection_upgrade {
 
 server {
     listen 443 ssl http2;
-    server_name schiffe.example.com;
+    server_name naval.example.com;
 
-    # SSL-Zertifikate (z. B. via Certbot / Let's Encrypt)
-    # ssl_certificate     /etc/letsencrypt/live/schiffe.example.com/fullchain.pem;
-    # ssl_certificate_key /etc/letsencrypt/live/schiffe.example.com/privkey.pem;
+    # ssl_certificate     /etc/letsencrypt/live/naval.example.com/fullchain.pem;
+    # ssl_certificate_key /etc/letsencrypt/live/naval.example.com/privkey.pem;
 
     location / {
         proxy_pass http://127.0.0.1:4112;
         proxy_http_version 1.1;
 
-        # WebSocket-Upgrade (zwingend für Socket.IO)
+        # Required for Socket.IO WebSockets
         proxy_set_header Upgrade $http_upgrade;
         proxy_set_header Connection $connection_upgrade;
 
@@ -65,7 +107,6 @@ server {
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
 
-        # Lange Timeouts für stabile Live-Matches
         proxy_read_timeout 3600s;
         proxy_send_timeout 3600s;
         proxy_buffering off;
@@ -73,59 +114,34 @@ server {
 }
 ```
 
-Aktivieren & testen:
-
-```bash
-sudo ln -s /etc/nginx/sites-available/schiffe.example.com /etc/nginx/sites-enabled/
-sudo nginx -t && sudo systemctl reload nginx
-```
-
-### Variante B: Nginx Proxy Manager (NPM)
+### Option B: Nginx Proxy Manager (NPM)
 
 1. **Proxy Hosts → Add Proxy Host**
-2. **Domain Names:** `schiffe.example.com`
-3. **Scheme:** `http` · **Forward Hostname / IP:** `127.0.0.1` *(bzw. Host-IP / gemeinsames Docker-Netzwerk)* · **Forward Port:** `4112`
-4. **Websockets Support:** **aktivieren** (zwingend für Socket.IO!)
-5. Reiter **SSL:** Let's Encrypt-Zertifikat wählen und **Force SSL** aktivieren.
-6. Optional unter **Advanced → Custom Nginx Configuration:**
-   ```nginx
-   proxy_read_timeout 3600s;
-   proxy_send_timeout 3600s;
-   proxy_buffering off;
-   ```
+2. **Forward Hostname / IP:** `127.0.0.1` · **Forward Port:** `4112`
+3. Enable **Websockets Support** (required for Socket.IO)
+4. Enable **SSL / Force SSL** with Let's Encrypt
+
+</details>
 
 ---
 
-## 3. Update auf eine neue Version
+## Controls & Shortcuts
 
-```bash
-cd schiffeversenken
-git pull
-docker compose up -d --build
-```
-
-Prüfen, dass der Container wieder `healthy` ist:
-
-```bash
-docker compose ps
-curl -fsS http://127.0.0.1:4112/health
-```
+| Input | Action |
+| --- | --- |
+| **Left Click** | Fire cannon / place ship / cast targeted ability |
+| **Right Click + Drag** | Orbit 3D camera around the arena |
+| **Mouse Wheel** | Zoom 3D camera in / out |
+| **Middle Click / Shift + Drag** | Pan 3D camera across the board |
+| **`R`** or **Right Click** | Rotate ship orientation during placement or *Evasive Maneuver* |
+| **`Tab`** | Quick-peek toggle between Enemy Target Sector and Own Fleet |
+| **`Alt` + Left Click** | Place a tactical map ping (team-private in 2v2) |
 
 ---
 
-## 4. Umgebungsvariablen (`.env`)
+## Local Development
 
-| Variable | Standard | Beschreibung |
-| --- | --- | --- |
-| `HOST_PORT` | `4112` | Host-Port auf `127.0.0.1` für den Reverse-Proxy |
-| `PORT` | `4112` | Interner Express-/Socket.IO-Port im Container |
-| `BASE_PATH` | `/` | `/` für Subdomain oder z. B. `/schiffe` für Unterpfad |
-| `RECONNECT_GRACE_MS` | `120000` | Reconnect-Fenster bei Verbindungsabbruch (ms) |
-| `ROOM_IDLE_TTL_MS` | `1800000` | Automatisches Aufräumen leerer/inaktiver Räume (ms) |
-
----
-
-## 5. Lokale Entwicklung & Tests
+Requires **Node.js 20+** and **npm**.
 
 ```bash
 npm install
@@ -134,7 +150,7 @@ npm test
 npm run build
 ```
 
-Dev-Server (Backend auf Port `4112`, Vite-Frontend auf Port `5173` mit Proxy auf `4112`):
+Run backend (`4112`) and Vite frontend (`5173` with automatic proxy to `4112`) in two terminals:
 
 ```bash
 npm run dev:server
@@ -143,6 +159,17 @@ npm run dev:client
 
 ---
 
-## 6. Lizenz & Credits
+## Tech Stack & Architecture
 
-Dieses Projekt steht unter der [MIT-Lizenz](LICENSE). Hinweise zu Audio- und Grafik-Assets befinden sich in [`CREDITS.md`](CREDITS.md).
+Monorepo managed with npm workspaces:
+
+- **`shared/` (`@schiffe/shared`)** — Shared TypeScript protocol types, Socket.IO event contracts, commander/fleet definitions, and placement validation.
+- **`server/` (`@schiffe/server`)** — Express + Socket.IO authoritative game server, fog-of-war state sanitizer, mode strategies (`Classic1v1`, `Team2v2`, `BattleRoyale`, `Custom`), Hunt-and-Target AI bot, and Vitest test suite.
+- **`client/` (`@schiffe/client`)** — React 18 + Vite frontend, Three.js WebGL 3D board & water shader renderer, procedural cloud transition overlay, and hybrid sample/Web-Audio sound engine.
+
+---
+
+## License & Credits
+
+Licensed under the [MIT License](LICENSE).  
+See [`CREDITS.md`](CREDITS.md) for asset attributions and [`CONTRIBUTING.md`](CONTRIBUTING.md) for contribution guidelines.
