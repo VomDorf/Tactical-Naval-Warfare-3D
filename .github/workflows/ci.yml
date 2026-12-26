@@ -26,11 +26,11 @@ jobs:
       - name: Typecheck workspaces
         run: npm run typecheck
 
-      - name: Run unit tests
-        run: npm test
-
       - name: Build shared, client, and server
         run: npm run build
+
+      - name: Run unit tests
+        run: npm test
 
       - name: Build Docker image
         run: docker build . -t tactical-naval-warfare-3d:ci
