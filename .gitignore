@@ -1,0 +1,10 @@
+node_modules/
+dist/
+build/
+shared/dist/
+server/dist/
+client/dist/
+.env
+.DS_Store
+*.log
+coverage/

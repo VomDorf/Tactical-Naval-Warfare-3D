@@ -1,0 +1,8 @@
+node_modules
+shared/dist
+server/dist
+client/dist
+coverage
+.git
+.env
+*.log

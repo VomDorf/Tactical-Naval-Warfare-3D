@@ -1,0 +1,55 @@
+import type {
+  AbilityCastPayload,
+  BattleRealtimeEvent,
+  CommanderMetadata,
+  Coord,
+  CrossSalvoImpactDto,
+  ErrorCode,
+  IntelZoneDto,
+  ShotResultKind
+} from '@schiffe/shared';
+import type { InternalPlayerState, InternalRoomState } from '../InternalState.js';
+
+export interface CommanderHookContext {
+  room: InternalRoomState;
+  player: InternalPlayerState;
+  grantEnergy: (amount: number) => void;
+}
+
+export interface CommanderShotHookContext extends CommanderHookContext {
+  targetPlayerId: string;
+  coord: Coord;
+  result: ShotResultKind;
+}
+
+export interface CommanderSinkHookContext extends CommanderHookContext {
+  targetPlayerId: string;
+  shipTemplateId: string;
+}
+
+export interface AbilityExecutionResult {
+  ok: boolean;
+  errorCode?: ErrorCode;
+  errorMessage?: string;
+  publicLogMessage?: string;
+  casterSummary?: string;
+  intelZone?: IntelZoneDto;
+  salvoImpacts?: CrossSalvoImpactDto[];
+  repairedCoord?: Coord;
+  relocatedShipTemplateId?: string;
+  minePlaced?: boolean;
+  extraEvents?: BattleRealtimeEvent[];
+}
+
+export interface ServerCommanderDefinition extends CommanderMetadata {
+  passiveHooks: {
+    onMatchStart?: (ctx: CommanderHookContext) => void;
+    onTurnStart?: (ctx: CommanderHookContext) => void;
+    onShotResolved?: (ctx: CommanderShotHookContext) => void;
+    onShipSunk?: (ctx: CommanderSinkHookContext) => void;
+  };
+  executeActiveAbility: (
+    ctx: CommanderHookContext,
+    input: AbilityCastPayload
+  ) => AbilityExecutionResult;
+}

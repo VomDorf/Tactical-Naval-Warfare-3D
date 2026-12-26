@@ -1,0 +1,68 @@
+# ==============================================================================
+# Nginx Reverse-Proxy Beispielkonfiguration für „Schiffe Versenken“
+# ==============================================================================
+# WICHTIG: WebSocket-Upgrade-Header und langer proxy_read_timeout (3600s),
+# damit Socket.IO-Verbindungen auch in längeren Taktik-Runden stabil bleiben.
+
+map $http_upgrade $connection_upgrade {
+    default upgrade;
+    ''      close;
+}
+
+# ------------------------------------------------------------------------------
+# Variante A: Hosting auf eigener Subdomain (in .env: BASE_PATH=/)
+# ------------------------------------------------------------------------------
+server {
+    listen 443 ssl http2;
+    server_name schiffe.example.com;
+
+    # SSL-Zertifikate hier einbinden:
+    # ssl_certificate     /etc/letsencrypt/live/schiffe.example.com/fullchain.pem;
+    # ssl_certificate_key /etc/letsencrypt/live/schiffe.example.com/privkey.pem;
+
+    location / {
+        proxy_pass http://127.0.0.1:4112;
+        proxy_http_version 1.1;
+
+        # WebSocket-Upgrade (Socket.IO)
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+
+        # Standard-Forwarding-Header
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+
+        # Lange Timeouts für persistente WebSockets
+        proxy_read_timeout 3600s;
+        proxy_send_timeout 3600s;
+        proxy_buffering off;
+    }
+}
+
+# ------------------------------------------------------------------------------
+# Variante B: Hosting unter einem Unterpfad (in .env: BASE_PATH=/schiffe)
+# ------------------------------------------------------------------------------
+# In den bestehenden `server { ... }`-Block der Hauptdomain einfügen:
+#
+#   location = /schiffe {
+#       return 301 /schiffe/;
+#   }
+#
+#   location /schiffe/ {
+#       proxy_pass http://127.0.0.1:4112;
+#       proxy_http_version 1.1;
+#
+#       proxy_set_header Upgrade $http_upgrade;
+#       proxy_set_header Connection $connection_upgrade;
+#
+#       proxy_set_header Host $host;
+#       proxy_set_header X-Real-IP $remote_addr;
+#       proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+#       proxy_set_header X-Forwarded-Proto $scheme;
+#
+#       proxy_read_timeout 3600s;
+#       proxy_send_timeout 3600s;
+#       proxy_buffering off;
+#   }

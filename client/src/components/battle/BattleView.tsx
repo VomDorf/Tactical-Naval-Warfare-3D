@@ -1,0 +1,1683 @@
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import {
+  COMMANDER_BY_ID,
+  SHARED_ARENA_BOARD_ID,
+  VALKYRIE_SONAR_RADIUS,
+  canPlaceSeaMine,
+  canRelocateShip,
+  checkCellTargetable,
+  computeShipCells,
+  coordKey,
+  formatCoord,
+  getAreaCells,
+  getCrossCells,
+  getFleetForPlayer,
+  rotateOrientationClockwise,
+  type AbilityCastPayload,
+  type AbilityOutcomeDto,
+  type AckResponse,
+  type BattleRealtimeEvent,
+  type ChatMessageDto,
+  type ChatScope,
+  type Coord,
+  type MapPingDto,
+  type MapPingKind,
+  type Orientation,
+  type SanitizedBoardDto,
+  type SanitizedRoomState,
+  type ShotOutcomeDto
+} from '@schiffe/shared';
+import { soundEngine } from '../../audio/index.js';
+import type { TimestampedBattleEvent } from '../../state/useGameStore.js';
+import {
+  BoardViewport,
+  type CameraSweepCommand,
+  type GhostCellOverlay
+} from '../board/BoardViewport.js';
+import { CommanderPortrait } from '../portraits/CommanderPortrait.js';
+import { CloudTransitionOverlay } from './CloudTransitionOverlay.js';
+import { CombatLog } from './CombatLog.js';
+import { FleetShapeHud } from './FleetShapeBadge.js';
+import { VictoryModal } from './VictoryModal.js';
+
+export interface BattleViewProps {
+  room: SanitizedRoomState;
+  serverClockOffsetMs: number;
+  lastEvent: BattleRealtimeEvent | null;
+  battleEvents: ReadonlyArray<TimestampedBattleEvent>;
+  mapPings: ReadonlyArray<MapPingDto>;
+  chatMessages: ReadonlyArray<ChatMessageDto>;
+  onFireShot: (targetPlayerId: string, coord: Coord) => Promise<AckResponse<ShotOutcomeDto>>;
+  onUseAbility: (input: AbilityCastPayload) => Promise<AckResponse<AbilityOutcomeDto>>;
+  onSendMapPing: (boardOwnerId: string, coord: Coord, kind: MapPingKind) => void;
+  onSendChatMessage: (text: string, scope?: ChatScope) => Promise<boolean>;
+  onVoteRematch: () => void;
+  onReturnToLobby: () => void;
+  onEnemyGateChange: (ready: boolean) => void;
+}
+
+// Strict 1v1 / 2v2 "Through the Clouds" camera timing sequence:
+// 1. Own shot: projectile flight (~450ms) + ~1.6s post-impact pause (2.0s on sunk)
+// 2. 4-phase cinematic cloud transition (2.60s total):
+//    - Phase 1 (Ascent):   650ms easeInCubic lift into clouds
+//    - Phase 2 (Hold):     550ms full living cloud deck, invisible board swap, slow text fade-in
+//    - Phase 3 (Descent): 1050ms easeOutCubic radial cloud hole opens + camera descent, text fade-out
+//    - Phase 4 (Settle):   350ms calm arrival buffer (clouds gone, board calmly in focus)
+// 3. Only after Phase 4 completes does the event-queue gate open for incoming enemy/bot shots!
+// 4. Enemy shot: projectile flight (~450ms) + ~2.2s post-impact pause (2.8s on sunk)
+// 5. 4-phase cloud transition (2.60s) back to enemy target board
+const SHOT_FLIGHT_MS = 450;
+const OWN_SHOT_HOLD_MS = SHOT_FLIGHT_MS + 1600; // 2.05s total after own shot
+const OWN_SUNK_HOLD_MS = SHOT_FLIGHT_MS + 2000; // 2.45s total when own shot sinks a ship
+const ENEMY_IMPACT_HOLD_MS = SHOT_FLIGHT_MS + 2200; // 2.65s total after enemy shot
+const ENEMY_SUNK_HOLD_MS = SHOT_FLIGHT_MS + 2800; // 3.25s total when enemy sinks our ship
+const POST_REPAIR_HOLD_MS = 2850; // Calm hold for Ironclad repair sequence
+const CLOUD_PHASE1_ASCENT_MS = 650;
+const CLOUD_PHASE2_HOLD_MS = 550;
+const CLOUD_PHASE3_DESCENT_MS = 1050;
+const CLOUD_PHASE4_SETTLE_MS = 350;
+const INITIAL_OWN_ARRIVAL_BUFFER_MS = 350; // Calm buffer when battle opens directly on own board
+
+const PING_KIND_OPTIONS: Array<{ kind: MapPingKind; label: string }> = [
+  { kind: 'attack', label: 'Angriff' },
+  { kind: 'defend', label: 'Schutz' },
+  { kind: 'danger', label: 'Gefahr' },
+  { kind: 'intel', label: 'Sonar' },
+  { kind: 'assist', label: 'Hilfe' }
+];
+
+interface TacticalBannerState {
+  id: string;
+  headline: string;
+  subline?: string;
+  tone: 'hit' | 'sunk' | 'ability' | 'shield' | 'mine' | 'repair';
+}
+
+interface CloudTransitionState {
+  id: number;
+  phase: 'ascent' | 'hold' | 'descent' | 'settle';
+  toView: 'target' | 'own';
+  title: string;
+  subtitle: string;
+}
+
+export function BattleView({
+  room,
+  serverClockOffsetMs,
+  lastEvent,
+  battleEvents,
+  mapPings,
+  chatMessages,
+  onFireShot,
+  onUseAbility,
+  onSendMapPing,
+  onSendChatMessage,
+  onVoteRematch,
+  onReturnToLobby,
+  onEnemyGateChange
+}: BattleViewProps) {
+  const [abilityMode, setAbilityMode] = useState(false);
+  const [relocateShipId, setRelocateShipId] = useState<string | null>(null);
+  const [relocateOrientation, setRelocateOrientation] = useState<Orientation>(0);
+  const [hoverCoord, setHoverCoord] = useState<Coord | null>(null);
+  const [firing, setFiring] = useState(false);
+  const firingRef = useRef(false);
+  const pendingShotKeyRef = useRef<string | null>(null);
+  const [pingMode, setPingMode] = useState(false);
+  const [pingKind, setPingKind] = useState<MapPingKind>('attack');
+  const [selectedEnemyId, setSelectedEnemyId] = useState<string | null>(null);
+  const [selectedFriendlyId, setSelectedFriendlyId] = useState<string | null>(null);
+  const [remainingSeconds, setRemainingSeconds] = useState<number | null>(null);
+  const [tacticalBanner, setTacticalBanner] = useState<TacticalBannerState | null>(null);
+
+  // Strict non-interruptible 1v1/2v2 camera queue & 4-phase "Through the Clouds" state:
+  // - manualPeek: optional user Tab/button override ('target' | 'own' | null); resets on turn change
+  // - displayedView: currently rendered board; swaps invisibly inside Phase 2 full cloud cover
+  // - holdUntilRef: strict deadline while shot/explosion/repair plays & settles (never shortened!)
+  const [manualPeek, setManualPeek] = useState<'target' | 'own' | null>(null);
+  const [displayedView, setDisplayedView] = useState<'target' | 'own'>(() =>
+    room.modeConfig.sharedBoard ||
+    room.viewerRole === 'spectator' ||
+    room.activeTurnPlayerId === room.viewerId
+      ? 'target'
+      : 'own'
+  );
+  const [holdActive, setHoldActive] = useState(false);
+  const [holdReason, setHoldReason] = useState<'own_shot' | 'enemy_impact' | 'enemy_sunk' | 'repair' | null>(null);
+  const [ownArrivalReady, setOwnArrivalReady] = useState(false);
+  const [cloudTransition, setCloudTransition] = useState<CloudTransitionState | null>(null);
+  const [sweepCommand, setSweepCommand] = useState<CameraSweepCommand | null>(null);
+  const [repairedCoordsMap, setRepairedCoordsMap] = useState<Record<string, Coord[]>>({});
+
+  const holdUntilRef = useRef<number>(0);
+  const holdTimerRef = useRef<number | null>(null);
+  const arrivalBufferTimerRef = useRef<number | null>(null);
+  const cloudTimersRef = useRef<number[]>([]);
+  const sweepSeqRef = useRef<number>(0);
+  const cloudSeqRef = useRef<number>(0);
+  const sweepingRef = useRef<boolean>(false);
+  const settledViaCloudRef = useRef<boolean>(false);
+  const lastHandledEventIdRef = useRef<string | null>(null);
+
+  const clearCloudTimers = useCallback(() => {
+    for (const id of cloudTimersRef.current) {
+      window.clearTimeout(id);
+    }
+    cloudTimersRef.current = [];
+  }, []);
+
+  const isSpectator = room.viewerRole === 'spectator';
+  const isFinished = room.phase === 'FINISHED';
+  const isSharedBoard = room.modeConfig.sharedBoard;
+
+  const me = !isSpectator ? room.players.find((p) => p.id === room.viewerId) ?? null : null;
+
+  const friendlyPlayers = useMemo(() => {
+    if (!me) return room.players.slice(0, 1);
+    if (room.modeConfig.teamsEnabled && me.teamId) {
+      return room.players.filter((p) => p.teamId === me.teamId);
+    }
+    return [me];
+  }, [me, room.modeConfig.teamsEnabled, room.players]);
+
+  const enemyPlayers = useMemo(() => {
+    if (!me) return room.players.slice(1);
+    if (room.modeConfig.teamsEnabled && me.teamId) {
+      return room.players.filter((p) => p.teamId !== me.teamId);
+    }
+    return room.players.filter((p) => p.id !== me.id);
+  }, [me, room.modeConfig.teamsEnabled, room.players]);
+
+  const allowedEnemyIds = useMemo(() => {
+    if (!room.team2v2 || !me || me.eliminated) return null;
+    const list = room.team2v2.validTargetsByPlayer[me.id];
+    return list && list.length > 0 ? list : null;
+  }, [me, room.team2v2]);
+
+  const selectableEnemyPlayers = useMemo(() => {
+    if (!allowedEnemyIds) return enemyPlayers;
+    return enemyPlayers.filter((p) => allowedEnemyIds.includes(p.id));
+  }, [allowedEnemyIds, enemyPlayers]);
+
+  const activeEnemyPlayer = useMemo(() => {
+    const pool = selectableEnemyPlayers.length > 0 ? selectableEnemyPlayers : enemyPlayers;
+    const found = pool.find((p) => p.id === selectedEnemyId && !p.eliminated);
+    if (found) return found;
+    return pool.find((p) => !p.eliminated) ?? pool[0] ?? null;
+  }, [enemyPlayers, selectableEnemyPlayers, selectedEnemyId]);
+
+  const activeFriendlyPlayer = useMemo(() => {
+    const found = friendlyPlayers.find((p) => p.id === selectedFriendlyId);
+    if (found) return found;
+    return me ?? friendlyPlayers[0] ?? null;
+  }, [friendlyPlayers, me, selectedFriendlyId]);
+
+  const sharedBoard: SanitizedBoardDto | undefined = isSharedBoard
+    ? room.boards[SHARED_ARENA_BOARD_ID]
+    : undefined;
+  const ownBoard: SanitizedBoardDto | undefined = isSharedBoard
+    ? sharedBoard
+    : activeFriendlyPlayer
+      ? room.boards[activeFriendlyPlayer.id]
+      : undefined;
+  const targetBoard: SanitizedBoardDto | undefined = isSharedBoard
+    ? sharedBoard
+    : activeEnemyPlayer
+      ? room.boards[activeEnemyPlayer.id]
+      : undefined;
+
+  const isMyTurn = Boolean(
+    !isSpectator && !isFinished && me && !me.eliminated && room.activeTurnPlayerId === me.id
+  );
+  const activeTurnPlayer =
+    room.players.find((p) => p.id === room.activeTurnPlayerId) ?? null;
+
+  const commanderMeta = me ? COMMANDER_BY_ID[me.commander.commanderId] ?? null : null;
+  const activeAbility = commanderMeta?.activeAbility ?? null;
+
+  const canActivateAbility = Boolean(
+    room.modeConfig.commanderAbilitiesEnabled &&
+      isMyTurn &&
+      me &&
+      activeAbility &&
+      !me.commander.usedThisTurn &&
+      me.commander.cooldownRemaining === 0 &&
+      me.commander.energy >= activeAbility.energyCost
+  );
+
+  const isSelfBoardAbility = Boolean(activeAbility && !activeAbility.requiresTargetBoard);
+
+  // Desired logical view (independent of hold queue & 2-phase sweep)
+  const desiredAutoView: 'target' | 'own' = useMemo(() => {
+    if (isSpectator) {
+      if (activeFriendlyPlayer && room.activeTurnPlayerId === activeFriendlyPlayer.id) {
+        return 'target';
+      }
+      return 'own';
+    }
+    if (abilityMode && isSelfBoardAbility) return 'own';
+    if (isMyTurn) return 'target';
+    return 'own';
+  }, [
+    isSpectator,
+    activeFriendlyPlayer,
+    room.activeTurnPlayerId,
+    abilityMode,
+    isSelfBoardAbility,
+    isMyTurn
+  ]);
+
+  const activeView: 'target' | 'own' = isSharedBoard ? 'target' : manualPeek ?? displayedView;
+
+  // Clear any pending shot lock once room state updates
+  useEffect(() => {
+    pendingShotKeyRef.current = null;
+  }, [room.turnNumber, room.shotsRemainingThisTurn, room.boards]);
+
+  // Clear persistent repaired markers when a fresh match begins
+  useEffect(() => {
+    if (room.turnNumber <= 1 && battleEvents.length === 0) {
+      setRepairedCoordsMap({});
+    }
+  }, [room.turnNumber, battleEvents.length]);
+
+  // Reset manual peek smartly on every turn change
+  useEffect(() => {
+    setManualPeek(null);
+  }, [room.activeTurnPlayerId, room.turnNumber]);
+
+  // Clean up all timers and close enemy presentation gate on unmount
+  useEffect(() => {
+    return () => {
+      onEnemyGateChange(false);
+      if (holdTimerRef.current !== null) window.clearTimeout(holdTimerRef.current);
+      if (arrivalBufferTimerRef.current !== null) window.clearTimeout(arrivalBufferTimerRef.current);
+      clearCloudTimers();
+    };
+  }, [clearCloudTimers, onEnemyGateChange]);
+
+  // Cancel any active cloud transition cleanly if the match finishes
+  useEffect(() => {
+    if (!isFinished) return;
+    clearCloudTimers();
+    sweepingRef.current = false;
+    setCloudTransition(null);
+    setSweepCommand(null);
+  }, [clearCloudTimers, isFinished]);
+
+  // Enforce calm arrival readiness on own board:
+  // - After a 4-phase cloud transition, Phase 4 (350ms settle) has already completed cleanly.
+  // - On direct initial arrival (no preceding cloud transition), wait INITIAL_OWN_ARRIVAL_BUFFER_MS.
+  useEffect(() => {
+    if (arrivalBufferTimerRef.current !== null) {
+      window.clearTimeout(arrivalBufferTimerRef.current);
+      arrivalBufferTimerRef.current = null;
+    }
+
+    const canReadyOwnBoard =
+      !isSharedBoard &&
+      !isSpectator &&
+      !isFinished &&
+      displayedView === 'own' &&
+      cloudTransition === null;
+
+    if (!canReadyOwnBoard) {
+      setOwnArrivalReady(false);
+      return;
+    }
+
+    if (settledViaCloudRef.current) {
+      settledViaCloudRef.current = false;
+      setOwnArrivalReady(true);
+      return;
+    }
+
+    setOwnArrivalReady(false);
+    arrivalBufferTimerRef.current = window.setTimeout(() => {
+      arrivalBufferTimerRef.current = null;
+      setOwnArrivalReady(true);
+    }, INITIAL_OWN_ARRIVAL_BUFFER_MS);
+  }, [cloudTransition, displayedView, isFinished, isSharedBoard, isSpectator]);
+
+  // Report strict presentation gate to useGameStore:
+  // Enemy/bot shots & states stay buffered until (a) own shot + post-impact hold finishes AND
+  // (b) all 4 cloud phases (Ascent -> Hold -> Descent -> Phase 4 Settle) have fully completed!
+  const isOwnShotHoldActive = holdActive && holdReason === 'own_shot';
+  const enemyGateReady =
+    !isSharedBoard &&
+    !isSpectator &&
+    !isFinished &&
+    displayedView === 'own' &&
+    cloudTransition === null &&
+    !isOwnShotHoldActive &&
+    ownArrivalReady;
+
+  useEffect(() => {
+    onEnemyGateChange(enemyGateReady);
+  }, [enemyGateReady, onEnemyGateChange]);
+
+  /**
+   * Extend the non-interruptible post-impact camera hold.
+   * Never shortens an already-running hold so multi-shot streaks & repairs play out calmly.
+   */
+  const extendCameraHold = useCallback(
+    (durationMs: number, reason: 'own_shot' | 'enemy_impact' | 'enemy_sunk' | 'repair') => {
+      if (isSharedBoard) return;
+      const now = Date.now();
+      const targetUntil = now + durationMs;
+      if (targetUntil > holdUntilRef.current) {
+        holdUntilRef.current = targetUntil;
+      }
+      setHoldActive(true);
+      setHoldReason((prev) => {
+        if (reason === 'enemy_sunk' || reason === 'repair') return reason;
+        return prev ?? reason;
+      });
+
+      if (holdTimerRef.current !== null) {
+        window.clearTimeout(holdTimerRef.current);
+      }
+      const remaining = Math.max(50, holdUntilRef.current - now);
+      holdTimerRef.current = window.setTimeout(() => {
+        holdUntilRef.current = 0;
+        holdTimerRef.current = null;
+        setHoldActive(false);
+        setHoldReason(null);
+      }, remaining);
+    },
+    [isSharedBoard]
+  );
+
+  const triggerPostShotHold = useCallback(
+    (isSunk = false) => {
+      extendCameraHold(isSunk ? OWN_SUNK_HOLD_MS : OWN_SHOT_HOLD_MS, 'own_shot');
+    },
+    [extendCameraHold]
+  );
+
+  // Process incoming battle events for:
+  // 1) Strict calm camera holds on shots, sunk ships, and Ironclad repairs
+  // 2) Persistent golden/emerald repaired-cell markers (cleared when re-hit)
+  useEffect(() => {
+    const latest = battleEvents[battleEvents.length - 1];
+    if (!latest || latest.id === lastHandledEventIdRef.current) return;
+    lastHandledEventIdRef.current = latest.id;
+
+    const ev = latest.event;
+
+    // Track repaired coordinates per board until re-hit
+    if (ev.type === 'ship_repaired' && ev.coord) {
+      const ownerId = ev.boardOwnerId;
+      const rc = ev.coord;
+      setRepairedCoordsMap((prev) => {
+        const list = prev[ownerId] ?? [];
+        const k = coordKey(rc);
+        if (list.some((c) => coordKey(c) === k)) return prev;
+        return { ...prev, [ownerId]: [...list, rc] };
+      });
+    } else if (
+      ev.type === 'shot_fired' &&
+      (ev.result === 'hit' || ev.result === 'sunk' || ev.result === 'mine_triggered')
+    ) {
+      const ownerId = ev.targetPlayerId;
+      const k = coordKey(ev.coord);
+      setRepairedCoordsMap((prev) => {
+        const list = prev[ownerId];
+        if (!list || !list.some((c) => coordKey(c) === k)) return prev;
+        return { ...prev, [ownerId]: list.filter((c) => coordKey(c) !== k) };
+      });
+    } else if (ev.type === 'cross_salvo') {
+      const ownerId = ev.targetPlayerId;
+      const hitKeys = new Set(
+        ev.impacts
+          .filter((i) => i.result === 'hit' || i.result === 'sunk' || i.result === 'mine_triggered')
+          .map((i) => coordKey(i.coord))
+      );
+      if (hitKeys.size > 0) {
+        setRepairedCoordsMap((prev) => {
+          const list = prev[ownerId];
+          if (!list || !list.some((c) => hitKeys.has(coordKey(c)))) return prev;
+          return { ...prev, [ownerId]: list.filter((c) => !hitKeys.has(coordKey(c))) };
+        });
+      }
+    }
+
+    if (isSharedBoard || isSpectator || !me || isFinished) return;
+    const friendlyIds = new Set(friendlyPlayers.map((p) => p.id));
+
+    if (ev.type === 'ship_repaired') {
+      extendCameraHold(POST_REPAIR_HOLD_MS, 'repair');
+      return;
+    }
+
+    if (ev.type === 'shot_fired') {
+      if (ev.attackerId === me.id) {
+        // Upgrade own-shot hold slightly if ship was sunk
+        if (ev.result === 'sunk') {
+          extendCameraHold(OWN_SUNK_HOLD_MS, 'own_shot');
+        }
+      } else if (friendlyIds.has(ev.targetPlayerId)) {
+        const isSunk = ev.result === 'sunk';
+        // If player was manually peeking at target while waiting, return to own board to show impact
+        setManualPeek(null);
+        extendCameraHold(
+          isSunk ? ENEMY_SUNK_HOLD_MS : ENEMY_IMPACT_HOLD_MS,
+          isSunk ? 'enemy_sunk' : 'enemy_impact'
+        );
+      }
+      return;
+    }
+
+    if (ev.type === 'cross_salvo') {
+      const isSunk = ev.impacts.some((i) => i.result === 'sunk');
+      if (ev.casterId === me.id) {
+        if (isSunk) extendCameraHold(OWN_SUNK_HOLD_MS, 'own_shot');
+      } else if (friendlyIds.has(ev.targetPlayerId)) {
+        setManualPeek(null);
+        extendCameraHold(
+          isSunk ? ENEMY_SUNK_HOLD_MS : ENEMY_IMPACT_HOLD_MS,
+          isSunk ? 'enemy_sunk' : 'enemy_impact'
+        );
+      }
+    }
+  }, [battleEvents, extendCameraHold, friendlyPlayers, isFinished, isSharedBoard, isSpectator, me]);
+
+  // Orchestrate the 4-phase "Through the Clouds" camera & board transition (~2.60s total)
+  useEffect(() => {
+    if (isSharedBoard || isFinished) {
+      setDisplayedView('target');
+      return;
+    }
+    if (holdActive || Date.now() < holdUntilRef.current) return;
+    if (sweepingRef.current) return;
+
+    // If user manually peeked to the exact board we want to switch to, absorb cleanly without fighting the queue
+    if (manualPeek !== null) {
+      if (manualPeek === desiredAutoView && displayedView !== desiredAutoView) {
+        setDisplayedView(desiredAutoView);
+        setManualPeek(null);
+      }
+      return;
+    }
+
+    if (desiredAutoView === displayedView) return;
+
+    // Immediate switch only when entering self-ability targeting on own turn
+    if (abilityMode && isSelfBoardAbility && isMyTurn) {
+      setDisplayedView(desiredAutoView);
+      return;
+    }
+
+    const nextView = desiredAutoView;
+    sweepingRef.current = true;
+    clearCloudTimers();
+
+    const isAllyTurn = Boolean(
+      room.modeConfig.teamsEnabled &&
+        me?.teamId &&
+        activeTurnPlayer &&
+        activeTurnPlayer.teamId === me.teamId &&
+        activeTurnPlayer.id !== me.id
+    );
+
+    const title =
+      nextView === 'target'
+        ? 'DEIN ZUG'
+        : isAllyTurn
+          ? 'VERBÜNDETER AM ZUG'
+          : 'GEGNER IST AM ZUG';
+    const subtitle =
+      nextView === 'target'
+        ? activeEnemyPlayer?.name
+          ? `Zielgebiet · ${activeEnemyPlayer.name}`
+          : 'Zielgebiet'
+        : isAllyTurn && activeTurnPlayer
+          ? `${activeTurnPlayer.name} · Eigene Flotte`
+          : 'Eigene Flotte';
+
+    cloudSeqRef.current += 1;
+    const transitionId = cloudSeqRef.current;
+
+    // Phase 1 – Aufstieg in die Wolken (650ms, easeInCubic)
+    setCloudTransition({ id: transitionId, phase: 'ascent', toView: nextView, title, subtitle });
+    sweepSeqRef.current += 1;
+    setSweepCommand({
+      id: sweepSeqRef.current,
+      phase: 'ascent',
+      direction: nextView,
+      durationMs: CLOUD_PHASE1_ASCENT_MS
+    });
+
+    const tHold = window.setTimeout(() => {
+      // Phase 2 – Wolken-Ruhe & unsichtbarer Kartenwechsel (550ms) + langsames Text-Fade-In
+      setDisplayedView(nextView);
+      setCloudTransition({ id: transitionId, phase: 'hold', toView: nextView, title, subtitle });
+      sweepSeqRef.current += 1;
+      setSweepCommand({
+        id: sweepSeqRef.current,
+        phase: 'hold',
+        direction: nextView,
+        durationMs: CLOUD_PHASE2_HOLD_MS
+      });
+    }, CLOUD_PHASE1_ASCENT_MS);
+
+    const tDescent = window.setTimeout(() => {
+      // Phase 3 – Wolkenloch öffnet sich & Sinkflug (1050ms, easeOutCubic) + langsames Text-Fade-Out
+      setCloudTransition({ id: transitionId, phase: 'descent', toView: nextView, title, subtitle });
+      sweepSeqRef.current += 1;
+      setSweepCommand({
+        id: sweepSeqRef.current,
+        phase: 'descent',
+        direction: nextView,
+        durationMs: CLOUD_PHASE3_DESCENT_MS
+      });
+    }, CLOUD_PHASE1_ASCENT_MS + CLOUD_PHASE2_HOLD_MS);
+
+    const tSettle = window.setTimeout(() => {
+      // Phase 4 – Kurzes Ankommen (350ms Puffer): Wolken komplett weg, Board ruhig im Fokus
+      setCloudTransition({ id: transitionId, phase: 'settle', toView: nextView, title, subtitle });
+      setSweepCommand(null);
+    }, CLOUD_PHASE1_ASCENT_MS + CLOUD_PHASE2_HOLD_MS + CLOUD_PHASE3_DESCENT_MS);
+
+    const tDone = window.setTimeout(() => {
+      cloudTimersRef.current = [];
+      sweepingRef.current = false;
+      if (nextView === 'own') {
+        settledViaCloudRef.current = true;
+      }
+      setCloudTransition(null);
+      setSweepCommand(null);
+    }, CLOUD_PHASE1_ASCENT_MS + CLOUD_PHASE2_HOLD_MS + CLOUD_PHASE3_DESCENT_MS + CLOUD_PHASE4_SETTLE_MS);
+
+    cloudTimersRef.current = [tHold, tDescent, tSettle, tDone];
+  }, [
+    abilityMode,
+    activeEnemyPlayer?.name,
+    activeTurnPlayer,
+    clearCloudTimers,
+    desiredAutoView,
+    displayedView,
+    holdActive,
+    isFinished,
+    isMyTurn,
+    isSelfBoardAbility,
+    isSharedBoard,
+    manualPeek,
+    me?.id,
+    me?.teamId,
+    room.modeConfig.teamsEnabled
+  ]);
+
+  // Tab shortcut toggles manual peek between Target & Own Fleet (ignored during 0.9s camera sweep)
+  useEffect(() => {
+    if (isSharedBoard || isFinished) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Tab') return;
+      if (sweepingRef.current) return;
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      e.preventDefault();
+      soundEngine.uiClick();
+      setManualPeek((prev) => {
+        const current = prev ?? displayedView;
+        return current === 'target' ? 'own' : 'target';
+      });
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isSharedBoard, isFinished, displayedView]);
+
+  // Ocean ambience lifecycle
+  useEffect(() => {
+    if (!isFinished) {
+      soundEngine.startAmbience();
+    } else {
+      soundEngine.stopAmbience();
+    }
+    return () => {
+      soundEngine.stopAmbience();
+    };
+  }, [isFinished]);
+
+  // Reset ability mode if turn ends
+  useEffect(() => {
+    if (!isMyTurn) {
+      setAbilityMode(false);
+      setRelocateShipId(null);
+    }
+  }, [isMyTurn]);
+
+  // Turn timer live countdown
+  useEffect(() => {
+    if (!room.turnDeadlineMs || isFinished) {
+      setRemainingSeconds(null);
+      return;
+    }
+    const update = () => {
+      const serverNow = Date.now() + serverClockOffsetMs;
+      const diffSec = Math.max(0, Math.ceil((room.turnDeadlineMs! - serverNow) / 1000));
+      setRemainingSeconds(diffSec);
+    };
+    update();
+    const timer = window.setInterval(update, 250);
+    return () => window.clearInterval(timer);
+  }, [room.turnDeadlineMs, serverClockOffsetMs, isFinished]);
+
+  // Non-blocking event callout banner
+  useEffect(() => {
+    const latest = battleEvents[battleEvents.length - 1];
+    if (!latest) return;
+    const ev = latest.event;
+    let next: TacticalBannerState | null = null;
+
+    if (ev.type === 'shot_fired') {
+      if (ev.result === 'sunk') {
+        next = {
+          id: latest.id,
+          headline: 'Schiff versenkt',
+          subline: ev.sunkShip ? `${ev.sunkShip.name} (${ev.sunkShip.shipClass})` : undefined,
+          tone: 'sunk'
+        };
+      } else if (ev.result === 'hit') {
+        next = {
+          id: latest.id,
+          headline: 'Treffer',
+          subline: `Koordinate ${formatCoord(ev.coord)}`,
+          tone: 'hit'
+        };
+      } else if (ev.result === 'shield_absorbed') {
+        next = {
+          id: latest.id,
+          headline: 'Panzerung hält stand',
+          subline: 'Flaggschiff-Schild hat den Treffer abgewehrt',
+          tone: 'shield'
+        };
+      } else if (ev.result === 'mine_triggered') {
+        next = {
+          id: latest.id,
+          headline: 'Seemine ausgelöst',
+          subline: `Detonation auf ${formatCoord(ev.coord)}`,
+          tone: 'mine'
+        };
+      }
+    } else if (ev.type === 'cross_salvo') {
+      const anySunk = ev.impacts.some((i) => i.result === 'sunk');
+      const hits = ev.impacts.filter((i) => i.result === 'hit' || i.result === 'sunk').length;
+      next = {
+        id: latest.id,
+        headline: anySunk ? 'Streusalve — Versenkt' : 'Kreuz-Streusalve',
+        subline: `${hits} Treffer im Zielsektor`,
+        tone: anySunk ? 'sunk' : 'ability'
+      };
+    } else if (ev.type === 'shield_absorbed') {
+      next = {
+        id: latest.id,
+        headline: 'Panzerung abgewehrt',
+        subline: `Flaggschiff-Schild auf ${formatCoord(ev.coord)}`,
+        tone: 'shield'
+      };
+    } else if (ev.type === 'ship_repaired') {
+      const coordLabel = formatCoord(ev.coord);
+      next = {
+        id: latest.id,
+        headline: `IRONCLAD REPARIERT SEGMENT ${coordLabel}!`,
+        subline: ev.shipName
+          ? `${ev.shipName} — Segment wiederhergestellt (erneut beschießbar)`
+          : 'Panzerung wiederhergestellt — Segment erneut beschießbar',
+        tone: 'repair'
+      };
+    } else if (ev.type === 'flank_attack_unlocked') {
+      const flankerName =
+        room.players.find((p) => p.id === ev.flankingPlayerId)?.name ?? 'Verbündeter';
+      const targetName =
+        room.players.find((p) => p.id === ev.targetPlayerId)?.name ?? 'Gegner';
+      next = {
+        id: latest.id,
+        headline: 'Flankenangriff!',
+        subline: `${flankerName} unterstützt jetzt gegen ${targetName}!`,
+        tone: 'ability'
+      };
+    } else if (ev.type === 'ability_triggered') {
+      next = {
+        id: latest.id,
+        headline: ev.abilityName,
+        subline: 'Fähigkeit aktiviert',
+        tone: 'ability'
+      };
+    }
+
+    if (!next) return;
+    setTacticalBanner(next);
+    const hideDelay =
+      ev.type === 'flank_attack_unlocked'
+        ? 3600
+        : ev.type === 'ship_repaired'
+          ? 3200
+          : 2100;
+    const hideTimer = window.setTimeout(() => {
+      setTacticalBanner((cur) => (cur?.id === next!.id ? null : cur));
+    }, hideDelay);
+    return () => window.clearTimeout(hideTimer);
+  }, [battleEvents, room.players]);
+
+  // Keyboard 'R' rotates Mirage relocation orientation
+  useEffect(() => {
+    if (!abilityMode || activeAbility?.id !== 'evasive_maneuver' || !relocateShipId) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'r' || e.key === 'R') {
+        e.preventDefault();
+        soundEngine.uiClick();
+        setRelocateOrientation((prev) => rotateOrientationClockwise(prev));
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [abilityMode, activeAbility?.id, relocateShipId]);
+
+  const myOwnShips = useMemo(() => {
+    const board = isSharedBoard ? sharedBoard : me ? room.boards[me.id] : undefined;
+    if (!board || !me) return [];
+    return board.ownShips.filter((s) => !s.ownerId || s.ownerId === me.id);
+  }, [isSharedBoard, me, room.boards, sharedBoard]);
+
+  const damagedOwnCells = useMemo(() => {
+    const set = new Set<string>();
+    for (const s of myOwnShips) {
+      if (s.isSunk) continue;
+      for (const h of s.hits) {
+        set.add(coordKey(h));
+      }
+    }
+    return set;
+  }, [myOwnShips]);
+
+  const buildSelfAbilityGhosts = useCallback(
+    (board: SanitizedBoardDto | undefined, hover: Coord | null): GhostCellOverlay[] => {
+      if (!abilityMode || !canActivateAbility || !activeAbility || !board || !me) return [];
+
+      if (activeAbility.id === 'emergency_repair') {
+        const list: GhostCellOverlay[] = [];
+        for (const s of myOwnShips) {
+          if (s.isSunk) continue;
+          for (const h of s.hits) {
+            list.push({ coord: h, tone: 'repair' });
+          }
+        }
+        return list;
+      }
+
+      if (activeAbility.id === 'sea_mine' && hover) {
+        const valid = canPlaceSeaMine(
+          hover,
+          board.ownShips,
+          board.ownMines.filter((m) => !m.triggered).map((m) => m.coord),
+          board.revealedCells.map((r) => r.coord),
+          board.terrain,
+          room.modeConfig
+        ).valid;
+        return [{ coord: hover, tone: valid ? 'ability' : 'invalid' }];
+      }
+
+      if (activeAbility.id === 'evasive_maneuver') {
+        if (!relocateShipId) {
+          const list: GhostCellOverlay[] = [];
+          for (const s of myOwnShips) {
+            if (!s.isSunk && s.hits.length === 0) {
+              for (const c of s.cells) {
+                list.push({ coord: c, tone: 'ability' });
+              }
+            }
+          }
+          return list;
+        }
+
+        if (hover) {
+          const ship = myOwnShips.find((s) => s.templateId === relocateShipId);
+          if (!ship) return [];
+          const myFleet = getFleetForPlayer(room.modeConfig, me.commander.commanderId);
+          const tmpl = myFleet.find((t) => t.id === ship.templateId);
+          const blockedCoords = [
+            ...board.ownMines.filter((m) => !m.triggered).map((m) => m.coord),
+            ...(board.terrain.supplyCrates ?? []).filter((c) => !c.collected).map((c) => c.coord)
+          ];
+          const valid = canRelocateShip(
+            { ...ship, ...(tmpl ? { shapeTemplate: tmpl } : {}) },
+            hover,
+            relocateOrientation,
+            board.ownShips,
+            board.terrain,
+            room.modeConfig,
+            undefined,
+            { blockedCoords }
+          ).valid;
+          return computeShipCells(hover, tmpl ?? ship.length, relocateOrientation)
+            .filter(
+              (c) => c.x >= 0 && c.y >= 0 && c.x < board.width && c.y < board.height
+            )
+            .map((coord) => ({ coord, tone: valid ? 'valid' : 'invalid' }));
+        }
+      }
+
+      return [];
+    },
+    [
+      abilityMode,
+      activeAbility,
+      canActivateAbility,
+      me,
+      myOwnShips,
+      relocateOrientation,
+      relocateShipId,
+      room.modeConfig
+    ]
+  );
+
+  // Active single board & player context
+  const displayedBoard: SanitizedBoardDto | undefined = isSharedBoard
+    ? sharedBoard
+    : activeView === 'target'
+      ? targetBoard
+      : ownBoard;
+
+  const displayedBoardOwnerId: string | undefined = isSharedBoard
+    ? SHARED_ARENA_BOARD_ID
+    : activeView === 'target'
+      ? activeEnemyPlayer?.id
+      : activeFriendlyPlayer?.id;
+
+  const displayedPlayer =
+    activeView === 'target' ? activeEnemyPlayer : activeFriendlyPlayer;
+
+  const displayedGhostCells: GhostCellOverlay[] = useMemo(() => {
+    if (!isMyTurn || !displayedBoard) return [];
+
+    if (activeView === 'own' && !isSharedBoard) {
+      if (!isSelfBoardAbility || !me || activeFriendlyPlayer?.id !== me.id) return [];
+      return buildSelfAbilityGhosts(displayedBoard, hoverCoord);
+    }
+
+    if (abilityMode && canActivateAbility && activeAbility) {
+      if (isSharedBoard && isSelfBoardAbility) {
+        return buildSelfAbilityGhosts(displayedBoard, hoverCoord);
+      }
+      if (!hoverCoord) return [];
+      if (activeAbility.id === 'sonar_sweep') {
+        return getAreaCells(
+          hoverCoord,
+          VALKYRIE_SONAR_RADIUS,
+          displayedBoard.width,
+          displayedBoard.height
+        ).map((coord) => ({ coord, tone: 'sonar' }));
+      }
+      if (activeAbility.id === 'cross_salvo') {
+        const islandSet = new Set(displayedBoard.terrain.islands.map(coordKey));
+        if (islandSet.has(coordKey(hoverCoord))) return [];
+        return getCrossCells(hoverCoord, displayedBoard.width, displayedBoard.height)
+          .filter((c) => !islandSet.has(coordKey(c)))
+          .map((coord) => ({ coord, tone: 'sonar' }));
+      }
+    }
+
+    if (!hoverCoord) return [];
+    const existingRevealed = displayedBoard.revealedCells.find(
+      (c) => coordKey(c.coord) === coordKey(hoverCoord)
+    );
+    const ownShipCells = isSharedBoard ? myOwnShips.flatMap((s) => s.cells) : undefined;
+    const targetCheck = checkCellTargetable({
+      coord: hoverCoord,
+      width: displayedBoard.width,
+      height: displayedBoard.height,
+      islands: displayedBoard.terrain.islands,
+      existingState: existingRevealed?.state,
+      ownOrAllyShipCells: ownShipCells
+    });
+    // Islands are completely unshootable: show no target reticle/ghost overlay
+    if (targetCheck.reason === 'island') return [];
+
+    return [
+      {
+        coord: hoverCoord,
+        tone: targetCheck.targetable ? 'valid' : 'invalid'
+      }
+    ];
+  }, [
+    abilityMode,
+    activeAbility,
+    activeFriendlyPlayer?.id,
+    activeView,
+    buildSelfAbilityGhosts,
+    canActivateAbility,
+    displayedBoard,
+    hoverCoord,
+    isMyTurn,
+    isSelfBoardAbility,
+    isSharedBoard,
+    me,
+    myOwnShips
+  ]);
+
+  const handleSelfAbilityClick = async (board: SanitizedBoardDto, coord: Coord) => {
+    if (!activeAbility || !me || firing) return;
+    const ownerId = isSharedBoard ? SHARED_ARENA_BOARD_ID : me.id;
+
+    if (activeAbility.id === 'emergency_repair') {
+      if (!damagedOwnCells.has(coordKey(coord))) return;
+      setFiring(true);
+      await onUseAbility({ targetPlayerId: ownerId, coord });
+      setAbilityMode(false);
+      setFiring(false);
+      return;
+    }
+
+    if (activeAbility.id === 'sea_mine') {
+      const check = canPlaceSeaMine(
+        coord,
+        board.ownShips,
+        board.ownMines.filter((m) => !m.triggered).map((m) => m.coord),
+        board.revealedCells.map((r) => r.coord),
+        board.terrain,
+        room.modeConfig
+      );
+      if (!check.valid) return;
+      setFiring(true);
+      await onUseAbility({ targetPlayerId: ownerId, coord });
+      setAbilityMode(false);
+      setFiring(false);
+      return;
+    }
+
+    if (activeAbility.id === 'evasive_maneuver') {
+      if (!relocateShipId) {
+        const clickedShip = myOwnShips.find(
+          (s) =>
+            !s.isSunk &&
+            s.hits.length === 0 &&
+            s.cells.some((c) => coordKey(c) === coordKey(coord))
+        );
+        if (clickedShip) {
+          soundEngine.uiClick();
+          setRelocateShipId(clickedShip.templateId);
+          setRelocateOrientation(clickedShip.orientation);
+        }
+        return;
+      }
+
+      const ship = myOwnShips.find((s) => s.templateId === relocateShipId);
+      if (!ship) return;
+      const myFleet = getFleetForPlayer(room.modeConfig, me.commander.commanderId);
+      const tmpl = myFleet.find((t) => t.id === ship.templateId);
+      const blockedCoords = [
+        ...board.ownMines.filter((m) => !m.triggered).map((m) => m.coord),
+        ...(board.terrain.supplyCrates ?? []).filter((c) => !c.collected).map((c) => c.coord)
+      ];
+      const check = canRelocateShip(
+        { ...ship, ...(tmpl ? { shapeTemplate: tmpl } : {}) },
+        coord,
+        relocateOrientation,
+        board.ownShips,
+        board.terrain,
+        room.modeConfig,
+        undefined,
+        { blockedCoords }
+      );
+      if (!check.valid) return;
+
+      setFiring(true);
+      await onUseAbility({
+        targetPlayerId: ownerId,
+        shipTemplateId: ship.templateId,
+        coord,
+        orientation: relocateOrientation
+      });
+      setAbilityMode(false);
+      setRelocateShipId(null);
+      setFiring(false);
+    }
+  };
+
+  const handleCellClick = async (coord: Coord) => {
+    if (!isMyTurn || firing || firingRef.current || !displayedBoard || !displayedBoardOwnerId) return;
+
+    if (activeView === 'own' && !isSharedBoard) {
+      if (!abilityMode || !canActivateAbility || !isSelfBoardAbility) return;
+      if (!me || activeFriendlyPlayer?.id !== me.id) return;
+      await handleSelfAbilityClick(displayedBoard, coord);
+      return;
+    }
+
+    if (abilityMode && canActivateAbility && activeAbility) {
+      if (isSharedBoard && isSelfBoardAbility) {
+        await handleSelfAbilityClick(displayedBoard, coord);
+        return;
+      }
+      if (activeAbility.requiresTargetBoard) {
+        if (
+          activeAbility.id === 'cross_salvo' &&
+          displayedBoard.terrain.islands.some((c) => c.x === coord.x && c.y === coord.y)
+        ) {
+          return;
+        }
+        firingRef.current = true;
+        setFiring(true);
+        triggerPostShotHold();
+        await onUseAbility({ targetPlayerId: displayedBoardOwnerId, coord });
+        setAbilityMode(false);
+        setFiring(false);
+        firingRef.current = false;
+        return;
+      }
+    }
+
+    const shotKey = `${displayedBoardOwnerId}:${coordKey(coord)}`;
+    if (pendingShotKeyRef.current === shotKey) return;
+
+    const existingCell = displayedBoard.revealedCells.find(
+      (c) => c.coord.x === coord.x && c.coord.y === coord.y
+    );
+    const ownShipCells = isSharedBoard ? myOwnShips.flatMap((s) => s.cells) : undefined;
+    const targetCheck = checkCellTargetable({
+      coord,
+      width: displayedBoard.width,
+      height: displayedBoard.height,
+      islands: displayedBoard.terrain.islands,
+      existingState: existingCell?.state,
+      ownOrAllyShipCells: ownShipCells
+    });
+    if (!targetCheck.targetable) return;
+
+    firingRef.current = true;
+    pendingShotKeyRef.current = shotKey;
+    setFiring(true);
+    triggerPostShotHold();
+    try {
+      await onFireShot(displayedBoardOwnerId, coord);
+    } finally {
+      setFiring(false);
+      firingRef.current = false;
+    }
+  };
+
+  const handleMapPing = (coord: Coord) => {
+    if (!displayedBoardOwnerId) return;
+    onSendMapPing(displayedBoardOwnerId, coord, pingKind);
+    if (pingMode) setPingMode(false);
+  };
+
+  const disconnectedPlayers = room.players.filter((p) => p.connectionStatus === 'disconnected');
+
+  const displayedShips =
+    displayedBoard && displayedBoard.ownShips.length > 0
+      ? displayedBoard.ownShips
+      : displayedBoard?.sunkShips ?? [];
+
+  const lastShotHighlight =
+    lastEvent?.type === 'shot_fired' &&
+    displayedBoard &&
+    lastEvent.targetPlayerId === displayedBoard.ownerId
+      ? lastEvent.coord
+      : null;
+
+  const activeStorm = displayedBoard?.terrain.storm;
+
+  const abilityInstruction = useMemo(() => {
+    if (!abilityMode || !activeAbility) return null;
+    switch (activeAbility.id) {
+      case 'emergency_repair':
+        return 'Notfall-Reparatur: Beschädigtes eigenes Segment anklicken';
+      case 'sonar_sweep':
+        return '3×3-Sonar: Zielzentrum auf der Feindkarte wählen';
+      case 'cross_salvo':
+        return 'Kreuz-Streusalve: Zielzentrum für 5-Felder-Salve wählen';
+      case 'evasive_maneuver':
+        return relocateShipId
+          ? 'Ausweichmanöver (2/2): Ziel wählen · [R]/Rechtsklick dreht'
+          : 'Ausweichmanöver (1/2): Unbeschädigtes eigenes Schiff wählen';
+      case 'sea_mine':
+        return 'Seemine: Freies eigenes Wasserfeld anklicken';
+      default:
+        return activeAbility.description;
+    }
+  }, [abilityMode, activeAbility, relocateShipId]);
+
+  const energyPct = me
+    ? Math.min(100, Math.round((me.commander.energy / Math.max(1, me.commander.maxEnergy)) * 100))
+    : 0;
+  const costPct =
+    me && activeAbility
+      ? Math.min(100, Math.round((activeAbility.energyCost / Math.max(1, me.commander.maxEnergy)) * 100))
+      : 0;
+
+  const leftHeroPlayer = activeFriendlyPlayer ?? room.players[0] ?? null;
+  const rightHeroPlayer = activeEnemyPlayer ?? room.players[1] ?? null;
+
+  const hoverRevealedCell = useMemo(() => {
+    if (!hoverCoord || !displayedBoard) return null;
+    return (
+      displayedBoard.revealedCells.find(
+        (c) => c.coord.x === hoverCoord.x && c.coord.y === hoverCoord.y
+      ) ?? null
+    );
+  }, [displayedBoard, hoverCoord]);
+
+  const hoverTargetCheck = useMemo(() => {
+    if (!hoverCoord || !displayedBoard) return null;
+    return checkCellTargetable({
+      coord: hoverCoord,
+      width: displayedBoard.width,
+      height: displayedBoard.height,
+      islands: displayedBoard.terrain.islands,
+      existingState: hoverRevealedCell?.state,
+      ownOrAllyShipCells: isSharedBoard ? myOwnShips.flatMap((s) => s.cells) : undefined
+    });
+  }, [displayedBoard, hoverCoord, hoverRevealedCell?.state, isSharedBoard, myOwnShips]);
+
+  const isHoveringIsland = hoverTargetCheck?.reason === 'island';
+  const isHoveringLockedShotCell = Boolean(
+    (activeView === 'target' || isSharedBoard) &&
+      !abilityMode &&
+      hoverTargetCheck &&
+      !hoverTargetCheck.targetable
+  );
+  const suppressIslandTarget =
+    (isHoveringIsland && !(abilityMode && activeAbility?.id === 'sonar_sweep')) ||
+    isHoveringLockedShotCell;
+
+  const boardIsInteractive = Boolean(
+    isMyTurn &&
+      !isFinished &&
+      !holdActive &&
+      !cloudTransition &&
+      (isSharedBoard ||
+        (activeView === 'target' && !activeEnemyPlayer?.eliminated) ||
+        (activeView === 'own' &&
+          abilityMode &&
+          isSelfBoardAbility &&
+          activeFriendlyPlayer?.id === me?.id))
+  );
+
+  const perspectiveLabel = isSharedBoard
+    ? `Battle Royale · ${displayedBoard?.width ?? 18}×${displayedBoard?.height ?? 18}`
+    : activeView === 'target'
+      ? `Zielgebiet · ${activeEnemyPlayer?.name ?? 'Gegner'}`
+      : activeFriendlyPlayer?.id === room.viewerId
+        ? 'Eigene Flotte'
+        : `Verbündeter · ${activeFriendlyPlayer?.name ?? ''}`;
+
+  const turnRhythmLabel = useMemo(() => {
+    if (isSpectator) {
+      return `Am Zug: ${activeTurnPlayer?.name ?? '...'}${room.botThinking ? ' (zielt…)' : ''}`;
+    }
+    if (cloudTransition) {
+      return cloudTransition.title;
+    }
+    if (holdActive) {
+      if (holdReason === 'repair') {
+        return 'Ironclad-Reparatur läuft…';
+      }
+      if (holdReason === 'enemy_sunk') {
+        return isMyTurn ? 'Einschlag! Schiff versenkt — Dein Zug folgt…' : 'Einschlag! Schiff versenkt…';
+      }
+      if (holdReason === 'enemy_impact') {
+        return isMyTurn ? 'Einschlag! — Dein Zug folgt…' : 'Einschlag! Gegner bleibt am Zug…';
+      }
+      return 'Einschlag ausgewertet…';
+    }
+    if (isMyTurn) {
+      return abilityInstruction ?? 'Dein Zug — Zielkoordinate wählen';
+    }
+    return `${activeTurnPlayer?.name ?? 'Gegner'} zielt…`;
+  }, [
+    abilityInstruction,
+    activeTurnPlayer?.name,
+    cloudTransition,
+    holdActive,
+    holdReason,
+    isMyTurn,
+    isSpectator,
+    room.botThinking
+  ]);
+
+  return (
+    <div className="battle-stage">
+      {/* FULL-BLEED SINGLE 3D OCEAN VIEWPORT (≥ 80% of screen) */}
+      {displayedBoard && displayedBoardOwnerId && (
+        <BoardViewport
+          fullBleed={true}
+          perspectiveMode={activeView}
+          width={displayedBoard.width}
+          height={displayedBoard.height}
+          boardOwnerId={displayedBoardOwnerId}
+          viewerId={room.viewerId}
+          terrain={displayedBoard.terrain}
+          ships={displayedShips}
+          revealedCells={displayedBoard.revealedCells}
+          ghostCells={displayedGhostCells}
+          intelZones={
+            isSharedBoard
+              ? room.intelZones
+              : room.intelZones.filter((z) => z.targetPlayerId === displayedBoardOwnerId)
+          }
+          decoys={displayedBoard.ownDecoys}
+          mines={displayedBoard.ownMines}
+          mapPings={mapPings.filter((p) => p.boardOwnerId === displayedBoardOwnerId)}
+          repairedCoords={repairedCoordsMap[displayedBoardOwnerId] ?? []}
+          battleEvents={battleEvents}
+          sweepCommand={sweepCommand}
+          highlightCoord={lastShotHighlight}
+          flagshipShieldActive={
+            activeView === 'own' || isSharedBoard
+              ? Boolean(
+                  (isSharedBoard ? me : activeFriendlyPlayer)?.commander.flagshipShieldActive
+                )
+              : false
+          }
+          jammingActive={
+            activeView === 'own' || isSharedBoard
+              ? Boolean((isSharedBoard ? me : activeFriendlyPlayer)?.commander.jammingActive)
+              : false
+          }
+          interactive={boardIsInteractive && !cloudTransition}
+          pingModeActive={pingMode}
+          largeBoard={isSharedBoard}
+          suppressHoverReticle={suppressIslandTarget}
+          cursorStyle={
+            suppressIslandTarget
+              ? 'not-allowed'
+              : activeView === 'target' || isSharedBoard
+                ? 'crosshair'
+                : 'pointer'
+          }
+          onCellClick={handleCellClick}
+          onCellRightClick={() => {
+            if (abilityMode && activeAbility?.id === 'evasive_maneuver' && relocateShipId) {
+              soundEngine.uiClick();
+              setRelocateOrientation((prev) => rotateOrientationClockwise(prev));
+            }
+          }}
+          onCellHover={setHoverCoord}
+          onMapPing={handleMapPing}
+        />
+      )}
+
+      {/* TOP FLOATING VERSUS & TURN HUD */}
+      {!isFinished && (
+        <header className="hud-top-bar">
+          {/* Left Player (Friendly) */}
+          {!isSharedBoard && leftHeroPlayer && (
+            <div
+              className={`hud-versus-side ${room.activeTurnPlayerId === leftHeroPlayer.id ? 'is-turn' : ''}`}
+            >
+              {room.modeConfig.allowCommanders && (
+                <CommanderPortrait
+                  commanderId={leftHeroPlayer.commander.commanderId}
+                  size="sm"
+                  active={room.activeTurnPlayerId === leftHeroPlayer.id}
+                  eliminated={leftHeroPlayer.eliminated}
+                />
+              )}
+              <div className="hud-versus-info">
+                <div className="hud-versus-name">
+                  {leftHeroPlayer.name}
+                  {leftHeroPlayer.id === room.viewerId && <span className="hud-you-tag">Du</span>}
+                </div>
+                <div className="hud-versus-sub">
+                  {COMMANDER_BY_ID[leftHeroPlayer.commander.commanderId]?.name ?? 'Flotte'}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Center Status & Perspective Toggle */}
+          <div className="hud-center-cluster">
+            <div className="hud-status-meta">
+              <span className="hud-meta-item">Zug {room.turnNumber}</span>
+              <span className="hud-meta-sep">·</span>
+              <span className="hud-meta-item is-view">{perspectiveLabel}</span>
+              {hoverCoord && (
+                <>
+                  <span className="hud-meta-sep">·</span>
+                  <span className="hud-meta-item is-coord">
+                    {formatCoord(hoverCoord)}
+                    {hoverRevealedCell?.state === 'repaired'
+                      ? ' (Repariert)'
+                      : hoverRevealedCell?.state === 'shielded'
+                        ? ' (Schild)'
+                        : ''}
+                  </span>
+                </>
+              )}
+              {room.team2v2 && (
+                <>
+                  <span className="hud-meta-sep">·</span>
+                  <span className="hud-meta-item">
+                    {room.team2v2.phase === 'duels_1v1'
+                      ? '1v1-Duell'
+                      : room.team2v2.phase === 'flank_2v1'
+                        ? '2v1-Flankenangriff'
+                        : 'Endduell'}
+                  </span>
+                </>
+              )}
+              {remainingSeconds !== null && (
+                <>
+                  <span className="hud-meta-sep">·</span>
+                  <span className={`hud-meta-item ${remainingSeconds <= 10 ? 'is-urgent' : ''}`}>
+                    {String(Math.floor(remainingSeconds / 60)).padStart(2, '0')}:
+                    {String(remainingSeconds % 60).padStart(2, '0')}
+                  </span>
+                </>
+              )}
+              {(room.shotsTotalThisTurn > 1 || room.modeConfig.turnRule === 'salvo') && (
+                <>
+                  <span className="hud-meta-sep">·</span>
+                  <span className="hud-meta-item">
+                    Salve {room.shotsRemainingThisTurn}/{room.shotsTotalThisTurn}
+                  </span>
+                </>
+              )}
+              {activeStorm && (
+                <>
+                  <span className="hud-meta-sep">·</span>
+                  <span className="hud-meta-item is-storm">
+                    {activeStorm.nextShrinkInRounds <= 1
+                      ? 'Sturm zieht nächste Runde zu!'
+                      : `Sturm in ${activeStorm.nextShrinkInRounds}R`}
+                  </span>
+                </>
+              )}
+            </div>
+
+            <div className={`hud-turn-line ${isMyTurn && !holdActive && !cloudTransition ? 'is-my-turn' : ''}`}>
+              {turnRhythmLabel}
+            </div>
+
+            {/* Unobtrusive Manual Peek Toggle (Tab) + 2v2 Board Tabs */}
+            {!isSharedBoard && (
+              <div className="hud-peek-row">
+                <button
+                  type="button"
+                  className={`hud-peek-btn ${activeView === 'own' ? 'is-active' : ''}`}
+                  disabled={cloudTransition !== null}
+                  onClick={() => {
+                    if (sweepingRef.current) return;
+                    soundEngine.uiClick();
+                    setManualPeek('own');
+                  }}
+                  title="Zur eigenen Flotte wechseln (Tab)"
+                >
+                  Eigene Flotte
+                </button>
+                <button
+                  type="button"
+                  className={`hud-peek-btn ${activeView === 'target' ? 'is-active' : ''}`}
+                  disabled={cloudTransition !== null}
+                  onClick={() => {
+                    if (sweepingRef.current) return;
+                    soundEngine.uiClick();
+                    setManualPeek('target');
+                  }}
+                  title="Zum Zielgebiet wechseln (Tab)"
+                >
+                  Zielgebiet
+                </button>
+                <span className="hud-kbd-hint" title="Schnellwechsel">
+                  Tab
+                </span>
+
+                {activeView === 'target' && selectableEnemyPlayers.length > 1 && (
+                  <div className="hud-subtabs">
+                    {selectableEnemyPlayers.map((ep) => (
+                      <button
+                        key={ep.id}
+                        type="button"
+                        className={`hud-subtab-btn ${ep.id === activeEnemyPlayer?.id ? 'is-active' : ''} ${ep.eliminated ? 'is-eliminated' : ''}`}
+                        onClick={() => {
+                          soundEngine.uiClick();
+                          setSelectedEnemyId(ep.id);
+                        }}
+                      >
+                        {ep.name}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {activeView === 'own' && friendlyPlayers.length > 1 && (
+                  <div className="hud-subtabs">
+                    {friendlyPlayers.map((fp) => (
+                      <button
+                        key={fp.id}
+                        type="button"
+                        className={`hud-subtab-btn ${fp.id === activeFriendlyPlayer?.id ? 'is-active' : ''}`}
+                        onClick={() => {
+                          soundEngine.uiClick();
+                          setSelectedFriendlyId(fp.id);
+                        }}
+                      >
+                        {fp.id === room.viewerId ? 'Eigene' : fp.name}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Battle Royale compact player roster */}
+            {isSharedBoard && (
+              <div className="hud-br-roster">
+                {room.players.map((p) => (
+                  <span
+                    key={p.id}
+                    className={`hud-br-player ${p.eliminated ? 'is-eliminated' : ''} ${room.activeTurnPlayerId === p.id ? 'is-turn' : ''}`}
+                  >
+                    {p.name}
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Right Player (Enemy) */}
+          {!isSharedBoard && rightHeroPlayer && (
+            <div
+              className={`hud-versus-side is-right ${room.activeTurnPlayerId === rightHeroPlayer.id ? 'is-turn' : ''}`}
+            >
+              <div className="hud-versus-info">
+                <div className="hud-versus-name">{rightHeroPlayer.name}</div>
+                <div className="hud-versus-sub">
+                  {COMMANDER_BY_ID[rightHeroPlayer.commander.commanderId]?.name ?? 'Gegner'}
+                </div>
+              </div>
+              {room.modeConfig.allowCommanders && (
+                <CommanderPortrait
+                  commanderId={rightHeroPlayer.commander.commanderId}
+                  size="sm"
+                  active={room.activeTurnPlayerId === rightHeroPlayer.id}
+                  eliminated={rightHeroPlayer.eliminated}
+                />
+              )}
+            </div>
+          )}
+        </header>
+      )}
+
+      {/* Cinematic 4-phase "Through the Clouds" Transition Overlay (Phases 1-3; gone in Phase 4 settle) */}
+      {cloudTransition && cloudTransition.phase !== 'settle' && !isFinished && (
+        <CloudTransitionOverlay
+          transitionId={cloudTransition.id}
+          title={cloudTransition.title}
+          subtitle={cloudTransition.subtitle}
+          toView={cloudTransition.toView}
+          ascentMs={CLOUD_PHASE1_ASCENT_MS}
+          holdMs={CLOUD_PHASE2_HOLD_MS}
+          descentMs={CLOUD_PHASE3_DESCENT_MS}
+        />
+      )}
+
+      {/* Non-blocking Event Callout */}
+      {tacticalBanner && !isFinished && (
+        <div
+          key={tacticalBanner.id}
+          className={`battle-callout tone-${tacticalBanner.tone}`}
+          role="status"
+          aria-live="polite"
+        >
+          <div className="battle-callout-title">{tacticalBanner.headline}</div>
+          {tacticalBanner.subline && (
+            <div className="battle-callout-sub">{tacticalBanner.subline}</div>
+          )}
+        </div>
+      )}
+
+      {isSpectator && !isFinished && (
+        <div className="hud-notice-strip">
+          Zuschauer-Modus — verdeckte Schiffe bleiben bis zur Versenkung verborgen.
+        </div>
+      )}
+
+      {disconnectedPlayers.map((dp) => (
+        <div key={dp.id} className="hud-notice-strip is-warn">
+          Verbindung zu <strong>{dp.name}</strong> unterbrochen — warte auf Reconnect...
+        </div>
+      ))}
+
+      {/* BOTTOM-LEFT: FLEET STATUS WITH REAL 2D SHIP SHAPES */}
+      {!isFinished && displayedBoard && (
+        <aside className="hud-bottom-left">
+          <FleetShapeHud
+            label={
+              isSharedBoard
+                ? 'Eigene Flotte'
+                : activeView === 'target'
+                  ? `Feindflotte · ${activeEnemyPlayer?.name ?? ''}`
+                  : activeFriendlyPlayer?.id === room.viewerId
+                    ? 'Eigene Flotte'
+                    : `Flotte · ${activeFriendlyPlayer?.name ?? ''}`
+            }
+            fleetStatus={displayedBoard.fleetStatus}
+            modeConfig={room.modeConfig}
+            commanderId={
+              isSharedBoard
+                ? me?.commander.commanderId
+                : displayedPlayer?.commander.commanderId
+            }
+            ownShips={
+              isSharedBoard
+                ? myOwnShips
+                : activeView === 'own'
+                  ? displayedBoard.ownShips
+                  : undefined
+            }
+          />
+        </aside>
+      )}
+
+      {/* BOTTOM-RIGHT: COMMANDER ABILITY & MAP PING */}
+      {!isFinished && (
+        <aside className="hud-bottom-right">
+          {/* Compact Map Ping control */}
+          <div className="hud-ping-box" title="Alt + Klick setzt ebenfalls einen Ping">
+            <button
+              type="button"
+              className={`hud-tool-btn ${pingMode ? 'is-active' : ''}`}
+              onClick={() => {
+                soundEngine.uiClick();
+                setPingMode((p) => !p);
+              }}
+            >
+              {pingMode ? 'Ping setzen...' : 'Ping'}
+            </button>
+            <select
+              className="hud-tool-select"
+              value={pingKind}
+              onChange={(e) => setPingKind(e.target.value as MapPingKind)}
+              aria-label="Ping-Art"
+            >
+              {PING_KIND_OPTIONS.map((opt) => (
+                <option key={opt.kind} value={opt.kind}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {/* Commander Ability Button */}
+          {room.modeConfig.commanderAbilitiesEnabled && me && commanderMeta && activeAbility && (
+            <div className="hud-ability-stack">
+              <div className="hud-passive-line">
+                {me.commander.flagshipShieldActive && (
+                  <span className="hud-passive-tag">Panzerung bereit</span>
+                )}
+                {me.commander.jammingActive && (
+                  <span className="hud-passive-tag">ECM aktiv</span>
+                )}
+                {me.commander.decoyPlaced && !me.commander.decoyTriggered && (
+                  <span className="hud-passive-tag">Köderboje aktiv</span>
+                )}
+                {me.commander.activeMinesCount > 0 && (
+                  <span className="hud-passive-tag">
+                    Minen: {me.commander.activeMinesCount}
+                  </span>
+                )}
+              </div>
+
+              <button
+                type="button"
+                className={`hud-ability-btn ${abilityMode ? 'is-armed' : ''} ${canActivateAbility && !abilityMode ? 'is-ready' : ''}`}
+                style={{ '--cmd-accent': commanderMeta.accentColor } as CSSProperties}
+                disabled={!canActivateAbility}
+                onClick={() => {
+                  soundEngine.uiClick();
+                  setAbilityMode((prev) => {
+                    const next = !prev;
+                    if (!next) setRelocateShipId(null);
+                    if (next && !isSharedBoard && isSelfBoardAbility && me) {
+                      setSelectedFriendlyId(me.id);
+                      setManualPeek(null);
+                    }
+                    return next;
+                  });
+                }}
+                title={activeAbility.description}
+              >
+                <span className="hud-ability-fill" style={{ width: `${energyPct}%` }} />
+                <span className="hud-ability-threshold" style={{ left: `${costPct}%` }} />
+                <span className="hud-ability-inner">
+                  <span className="hud-ability-name">
+                    {abilityMode
+                      ? 'Abbrechen'
+                      : me.commander.cooldownRemaining > 0
+                        ? `${activeAbility.name} (${me.commander.cooldownRemaining}R)`
+                        : activeAbility.name}
+                  </span>
+                  <span className="hud-ability-cost">
+                    {me.commander.energy}/{me.commander.maxEnergy} · Kosten {activeAbility.energyCost}
+                  </span>
+                </span>
+              </button>
+            </div>
+          )}
+        </aside>
+      )}
+
+      {/* COLLAPSIBLE CORNER CHAT & LOG OVERLAY */}
+      <CombatLog
+        variant="overlay"
+        defaultCollapsed={true}
+        entries={room.battleLog}
+        chatMessages={chatMessages}
+        teamsEnabled={room.modeConfig.teamsEnabled}
+        canSendChat={true}
+        onSendChatMessage={onSendChatMessage}
+      />
+
+      {isFinished && (
+        <VictoryModal
+          room={room}
+          onVoteRematch={onVoteRematch}
+          onReturnToLobby={onReturnToLobby}
+        />
+      )}
+    </div>
+  );
+}
