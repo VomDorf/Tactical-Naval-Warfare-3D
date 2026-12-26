@@ -217,7 +217,7 @@ export class BoardScene3D {
   private readonly rayNdc = new THREE.Vector2();
   private readonly rayHit = new THREE.Vector3();
 
-  // Tactical Hasbro-style perspective camera rig (damped spherical orbit + pan)
+  // Tactical 3D perspective camera rig (damped spherical orbit + pan)
   private readonly defaultDistance: number;
   private readonly defaultElevation = 0.89; // ~51 deg tilt
   private readonly defaultAzimuth = 0.0;

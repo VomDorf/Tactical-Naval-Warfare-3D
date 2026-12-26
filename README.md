@@ -1,4 +1,4 @@
-# Schiffe Versenken — Multiplayer 3D (Docker + Nginx · Port 4112)
+# Tactical Naval Warfare 3D (Schiffe Versenken · Port 4112)
 
 Echtzeit-Multiplayer-Schiffeversenken mit Three.js-3D-Ozean, Kommandanten-Fähigkeiten, KI-Gegnern, 2v2-Teamduellen und Battle-Royale-Modus. Läuft als schlanker Single-Port-Docker-Container auf **Port `4112`** (gebunden an `127.0.0.1` für den Reverse-Proxy).
 
@@ -10,7 +10,7 @@ Voraussetzungen: **Docker** & **Docker Compose** (`docker compose version`).
 
 ```bash
 # 1. Repository klonen
-git clone <REPO_URL> schiffeversenken
+git clone https://github.com/VomDorf/Tactical-Naval-Warfare-3D.git schiffeversenken
 cd schiffeversenken
 
 # 2. Konfiguration anlegen (Standard: Port 4112, BASE_PATH=/)
@@ -140,3 +140,9 @@ Dev-Server (Backend auf Port `4112`, Vite-Frontend auf Port `5173` mit Proxy auf
 npm run dev:server
 npm run dev:client
 ```
+
+---
+
+## 6. Lizenz & Credits
+
+Dieses Projekt steht unter der [MIT-Lizenz](LICENSE). Hinweise zu Audio- und Grafik-Assets befinden sich in [`CREDITS.md`](CREDITS.md).
