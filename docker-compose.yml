@@ -1,12 +1,10 @@
 services:
-  schiffeversenken:
-    build:
-      context: .
-      dockerfile: Dockerfile
-    container_name: schiffeversenken
+  tactical-naval-warfare-3d:
+    image: ghcr.io/vomdorf/tactical-naval-warfare-3d:latest
+    container_name: tactical-naval-warfare-3d
     restart: unless-stopped
     ports:
-      - "127.0.0.1:${HOST_PORT:-4112}:4112"
+      - "${HOST_PORT:-4112}:4112"
     environment:
       NODE_ENV: production
       PORT: "4112"

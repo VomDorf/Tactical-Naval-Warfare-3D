@@ -44,28 +44,42 @@
 
 Prerequisites: **Docker** and **Docker Compose** (`docker compose version`).
 
+The fastest way to run **Tactical Naval Warfare 3D** is with the prebuilt image from GitHub Container Registry (`ghcr.io`):
+
+```yaml
+# docker-compose.yml
+services:
+  tactical-naval-warfare-3d:
+    image: ghcr.io/vomdorf/tactical-naval-warfare-3d:latest
+    container_name: tactical-naval-warfare-3d
+    restart: unless-stopped
+    ports:
+      - "${HOST_PORT:-4112}:4112"
+    environment:
+      NODE_ENV: production
+      PORT: "4112"
+      BASE_PATH: "${BASE_PATH:-/}"
+      RECONNECT_GRACE_MS: "${RECONNECT_GRACE_MS:-120000}"
+      ROOM_IDLE_TTL_MS: "${ROOM_IDLE_TTL_MS:-1800000}"
+```
+
 ```bash
-# 1. Clone the repository
-git clone https://github.com/VomDorf/Tactical-Naval-Warfare-3D.git
-cd Tactical-Naval-Warfare-3D
+# Start the server
+docker compose up -d
 
-# 2. Create environment configuration (default: port 4112, BASE_PATH=/)
-cp .env.example .env
-
-# 3. Build and start in detached mode
-docker compose up -d --build
-
-# 4. Verify healthcheck (returns {"status":"ok",...})
+# Verify healthcheck (returns {"status":"ok",...})
 curl -fsS http://127.0.0.1:4112/health
 ```
 
-Open `http://127.0.0.1:4112` in your browser (or expose it via a reverse proxy below).
+Open `http://localhost:4112` (or `http://<your-server-ip>:4112` on your LAN).
+
+> **Building locally from source (optional):** Clone this repository, copy `.env.example` to `.env`, replace `image: ...` in `docker-compose.yml` with `build: .`, and run `docker compose up -d --build`.
 
 ### Environment Variables (`.env`)
 
 | Variable | Default | Description |
 | --- | --- | --- |
-| `HOST_PORT` | `4112` | Host port bound to `127.0.0.1` (`127.0.0.1:${HOST_PORT:-4112}:4112`) |
+| `HOST_PORT` | `4112` | Published host port (`${HOST_PORT:-4112}:4112`) |
 | `PORT` | `4112` | Internal Express & Socket.IO server port inside the container |
 | `BASE_PATH` | `/` | Public base path (`/` for subdomain, e.g. `/naval` for subpath hosting) |
 | `RECONNECT_GRACE_MS` | `120000` | Reconnect grace window during active matches (ms) |
