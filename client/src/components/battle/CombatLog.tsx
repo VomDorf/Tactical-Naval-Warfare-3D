@@ -7,6 +7,7 @@ import {
 } from '@schiffe/shared';
 import { soundEngine } from '../../audio/index.js';
 import { useI18n } from '../../i18n/LanguageContext.js';
+import { BotBadge } from '../common/BotBadge.js';
 
 export interface CombatLogProps {
   entries?: ReadonlyArray<BattleLogEntry>;
@@ -179,6 +180,7 @@ export function CombatLog({
                 </span>
                 <span className="chat-body">
                   <strong style={{ color: msg.accentColor }}>{msg.senderName}</strong>
+                  {msg.senderIsBot && <BotBadge compact />}
                   {msg.senderRole === 'spectator' ? t('chat.spectatorSuffix') : ''}: {msg.text}
                 </span>
               </div>

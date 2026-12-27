@@ -1,0 +1,158 @@
+import { useEffect } from 'react';
+import { COMMANDER_BY_ID, type CommanderId } from '@schiffe/shared';
+import { soundEngine } from '../../audio/index.js';
+import { useI18n } from '../../i18n/LanguageContext.js';
+import type { TranslationKey } from '../../i18n/index.js';
+import { CommanderPortrait } from '../portraits/CommanderPortrait.js';
+
+export interface CommanderInfoModalProps {
+  commanderId: CommanderId | null;
+  onClose: () => void;
+}
+
+export function CommanderInfoModal({ commanderId, onClose }: CommanderInfoModalProps) {
+  const { t } = useI18n();
+
+  useEffect(() => {
+    if (!commanderId) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [commanderId, onClose]);
+
+  if (!commanderId) return null;
+  const cmd = COMMANDER_BY_ID[commanderId];
+  if (!cmd) return null;
+
+  const tipsLines = t(`cmdInfo.${cmd.id}.tips` as TranslationKey)
+    .split('\n')
+    .filter((line) => line.trim().length > 0);
+
+  return (
+    <div
+      className="cic-modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-label={t(`cmd.${cmd.id}.name` as TranslationKey)}
+      onClick={onClose}
+    >
+      <div
+        className="cic-modal-card is-commander-info"
+        style={{ borderTopColor: cmd.accentColor }}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="cic-modal-head">
+          <div className="cmd-info-hero">
+            <CommanderPortrait commanderId={cmd.id} size="md" active={true} />
+            <div>
+              <div className="cmd-info-codename" style={{ color: cmd.accentColor }}>
+                {cmd.codename}
+              </div>
+              <h2 className="cic-modal-title">{t(`cmd.${cmd.id}.name` as TranslationKey)}</h2>
+              <div className="cmd-info-badges">
+                <span
+                  className="tag-inline"
+                  style={{ borderColor: cmd.accentColor, color: cmd.accentColor }}
+                >
+                  {t('cmdInfo.costLabel')}: {cmd.activeAbility.energyCost}
+                </span>
+                <span className="tag-inline">
+                  {t('cmdInfo.cooldownLabel')}:{' '}
+                  {t('cmdInfo.cooldownTurns', { turns: cmd.activeAbility.cooldownTurns })}
+                </span>
+                <span className="tag-inline">
+                  {t('cmdInfo.startEnergyLabel')}: {cmd.startingEnergy}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            className="cic-modal-close-btn"
+            onClick={() => {
+              soundEngine.uiClick();
+              onClose();
+            }}
+            aria-label={t('cmdInfo.close')}
+          >
+            ×
+          </button>
+        </div>
+
+        <div className="cmd-info-body">
+          {/* Passive Ability */}
+          <section className="cmd-info-section">
+            <div className="cmd-info-section-head">
+              <span className="cmd-ability-pill is-passive">{t('staging.passivePill')}</span>
+              <h3>
+                {t(`cmd.${cmd.id}.passiveName` as TranslationKey)} — {t('cmdInfo.passiveTitle')}
+              </h3>
+            </div>
+            <p className="cmd-info-text">
+              {t(`cmdInfo.${cmd.id}.passiveDetail` as TranslationKey)}
+            </p>
+          </section>
+
+          {/* Active Ability */}
+          <section className="cmd-info-section">
+            <div className="cmd-info-section-head">
+              <span
+                className="cmd-ability-pill is-active-ab"
+                style={{ borderColor: cmd.accentColor, color: cmd.accentColor }}
+              >
+                {t('staging.activePill')}
+              </span>
+              <h3>
+                {t(`cmd.${cmd.id}.abilityName` as TranslationKey)} — {t('cmdInfo.activeTitle')}
+              </h3>
+            </div>
+            <p className="cmd-info-text">
+              {t(`cmdInfo.${cmd.id}.activeDetail` as TranslationKey)}
+            </p>
+
+            <div className="cmd-info-steps-box">
+              <div className="cmd-info-subhead">{t('cmdInfo.howToUseTitle')}</div>
+              <p className="cmd-info-text">
+                {t(`cmdInfo.${cmd.id}.steps` as TranslationKey)}
+              </p>
+            </div>
+          </section>
+
+          {/* Special Ship Shapes */}
+          <section className="cmd-info-section">
+            <div className="cmd-info-section-head">
+              <span
+                className="cmd-ability-pill"
+                style={{ borderColor: cmd.accentColor, color: cmd.accentColor }}
+              >
+                {t('staging.fleetPill')}
+              </span>
+              <h3>{t('cmdInfo.shapesTitle')}</h3>
+            </div>
+            <p className="cmd-info-text">
+              <strong>{t(`cmd.${cmd.id}.fleetSummary` as TranslationKey)}:</strong>{' '}
+              {t(`cmdInfo.${cmd.id}.shapesDetail` as TranslationKey)}
+            </p>
+          </section>
+
+          {/* Tactical Tips */}
+          <section className="cmd-info-section is-tips">
+            <div className="cmd-info-subhead">{t('cmdInfo.tipsTitle')}</div>
+            <div className="cmd-info-tips-list">
+              {tipsLines.map((tip, idx) => (
+                <p key={idx} className="cmd-info-text">
+                  {tip}
+                </p>
+              ))}
+            </div>
+          </section>
+        </div>
+      </div>
+    </div>
+  );
+}

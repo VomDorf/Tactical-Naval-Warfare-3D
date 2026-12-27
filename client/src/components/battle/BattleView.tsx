@@ -36,6 +36,7 @@ import {
   type CameraSweepCommand,
   type GhostCellOverlay
 } from '../board/BoardViewport.js';
+import { BotBadge } from '../common/BotBadge.js';
 import { CommanderPortrait } from '../portraits/CommanderPortrait.js';
 import { CloudTransitionOverlay } from './CloudTransitionOverlay.js';
 import { CombatLog } from './CombatLog.js';
@@ -1351,6 +1352,7 @@ export function BattleView({
               <div className="hud-versus-info">
                 <div className="hud-versus-name">
                   {leftHeroPlayer.name}
+                  {leftHeroPlayer.isBot && <BotBadge compact />}
                   {leftHeroPlayer.id === room.viewerId && (
                     <span className="hud-you-tag">{t('staging.youTagLower')}</span>
                   )}
@@ -1479,6 +1481,7 @@ export function BattleView({
                         }}
                       >
                         {ep.name}
+                        {ep.isBot && <BotBadge compact />}
                       </button>
                     ))}
                   </div>
@@ -1497,6 +1500,7 @@ export function BattleView({
                         }}
                       >
                         {fp.id === room.viewerId ? t('battle.ownShort') : fp.name}
+                        {fp.isBot && <BotBadge compact />}
                       </button>
                     ))}
                   </div>
@@ -1513,6 +1517,7 @@ export function BattleView({
                     className={`hud-br-player ${p.eliminated ? 'is-eliminated' : ''} ${room.activeTurnPlayerId === p.id ? 'is-turn' : ''}`}
                   >
                     {p.name}
+                    {p.isBot && <BotBadge compact />}
                   </span>
                 ))}
               </div>
@@ -1525,7 +1530,10 @@ export function BattleView({
               className={`hud-versus-side is-right ${room.activeTurnPlayerId === rightHeroPlayer.id ? 'is-turn' : ''}`}
             >
               <div className="hud-versus-info">
-                <div className="hud-versus-name">{rightHeroPlayer.name}</div>
+                <div className="hud-versus-name">
+                  {rightHeroPlayer.name}
+                  {rightHeroPlayer.isBot && <BotBadge compact />}
+                </div>
                 <div className="hud-versus-sub">
                   {COMMANDER_BY_ID[rightHeroPlayer.commander.commanderId]
                     ? t(`cmd.${rightHeroPlayer.commander.commanderId}.name` as TranslationKey)

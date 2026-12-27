@@ -9,8 +9,11 @@ services:
       NODE_ENV: production
       PORT: "4112"
       BASE_PATH: "${BASE_PATH:-/}"
+      DATA_DIR: "/app/data"
       RECONNECT_GRACE_MS: "${RECONNECT_GRACE_MS:-120000}"
       ROOM_IDLE_TTL_MS: "${ROOM_IDLE_TTL_MS:-1800000}"
+    volumes:
+      - ./data:/app/data
     healthcheck:
       test:
         [

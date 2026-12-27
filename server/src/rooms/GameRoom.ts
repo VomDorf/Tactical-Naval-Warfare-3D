@@ -16,6 +16,7 @@ import {
   COMMANDER_CATALOG,
   DEFAULT_BATTLE_ROYALE_DENSITY,
   DEFAULT_COMMANDER_ID,
+  GERMAN_BOT_NAMES,
   MAP_PING_COOLDOWN_MS,
   MAP_PING_TTL_MS,
   MAX_SPECTATORS_PER_ROOM,
@@ -63,6 +64,7 @@ import { getGameModeStrategy } from '../engine/modes/index.js';
 import { collectBoardOccupiedKeys } from '../engine/modes/stormAndCrates.js';
 import { generateSupplyCrates } from '../engine/modes/terrainGenerator.js';
 import { sanitizeStateForPlayer } from '../engine/sanitizer.js';
+import type { LeaderboardStore } from '../persistence/LeaderboardStore.js';
 
 export type RoomOpResult<T = undefined> =
   | { ok: true; data: T }
@@ -90,16 +92,19 @@ export interface GameRoomOptions {
   modeConfig: GameModeConfig;
   reconnectGraceMs: number;
   botTurnDelayMs: number;
+  leaderboard?: LeaderboardStore;
   callbacks: GameRoomCallbacks;
 }
 
-const BOT_CALLSIGNS = [
-  'K.I. AEGIS-1',
-  'K.I. TRIDENT-2',
-  'K.I. KRAKEN-3',
-  'K.I. VALKYRIE-4',
-  'K.I. MIRAGE-5'
-];
+function pickUniqueGermanBotName(usedNames: ReadonlySet<string>): string {
+  const available = GERMAN_BOT_NAMES.filter((name) => !usedNames.has(name));
+  if (available.length > 0) {
+    const idx = Math.floor(Math.random() * available.length);
+    return available[idx]!;
+  }
+  const fallbackIdx = Math.floor(Math.random() * GERMAN_BOT_NAMES.length);
+  return GERMAN_BOT_NAMES[fallbackIdx]!;
+}
 
 function createDefaultCommanderRuntime(commanderId: CommanderId): InternalCommanderRuntime {
   const def = getCommanderDefinition(commanderId);
@@ -121,17 +126,20 @@ export class GameRoom {
   public readonly state: InternalRoomState;
   private readonly reconnectGraceMs: number;
   private readonly botTurnDelayMs: number;
+  private readonly leaderboard?: LeaderboardStore;
   private readonly callbacks: GameRoomCallbacks;
   private readonly reconnectTimers = new Map<string, NodeJS.Timeout>();
   private readonly pingCooldowns = new Map<string, number>();
   private readonly chatCooldowns = new Map<string, number>();
   private botTimer: NodeJS.Timeout | null = null;
   private turnTimer: NodeJS.Timeout | null = null;
+  private matchResultRecorded = false;
   private disposed = false;
 
   public constructor(opts: GameRoomOptions) {
     this.reconnectGraceMs = opts.reconnectGraceMs;
     this.botTurnDelayMs = opts.botTurnDelayMs;
+    this.leaderboard = opts.leaderboard;
     this.callbacks = opts.callbacks;
 
     this.state = {
@@ -725,6 +733,7 @@ export class GameRoom {
       return;
     }
 
+    const wasBattle = this.state.phase === 'BATTLE';
     const remainingOpponent = this.state.playerOrder.find((id) => id !== participantId) ?? null;
     const winnerTeamId =
       this.state.modeConfig.teamsEnabled && remainingOpponent
@@ -739,6 +748,9 @@ export class GameRoom {
     this.state.turnDeadlineMs = null;
     this.clearBotTimer();
     this.clearTurnTimer();
+    if (wasBattle) {
+      this.recordMatchResultIfFinished();
+    }
 
     const winner = remainingOpponent ? this.state.players.get(remainingOpponent) : undefined;
     this.state.battleLog.push({
@@ -783,6 +795,7 @@ export class GameRoom {
     }
 
     if (this.state.phase === 'PLACEMENT' || this.state.phase === 'BATTLE') {
+      const wasBattle = this.state.phase === 'BATTLE';
       const remainingOpponent = this.state.playerOrder.find((id) => id !== participantId) ?? null;
       const winnerTeamId =
         this.state.modeConfig.teamsEnabled && remainingOpponent
@@ -796,6 +809,9 @@ export class GameRoom {
       this.state.turnDeadlineMs = null;
       this.clearBotTimer();
       this.clearTurnTimer();
+      if (wasBattle) {
+        this.recordMatchResultIfFinished();
+      }
 
       const winner = remainingOpponent ? this.state.players.get(remainingOpponent) : undefined;
       this.state.battleLog.push({
@@ -1095,7 +1111,8 @@ export class GameRoom {
 
     const botCount = Array.from(this.state.players.values()).filter((p) => p.isBot).length;
     const botId = `bot_${crypto.randomUUID().replace(/-/g, '').slice(0, 8)}`;
-    const callsign = BOT_CALLSIGNS[botCount % BOT_CALLSIGNS.length]!;
+    const usedNames = new Set(Array.from(this.state.players.values()).map((p) => p.name));
+    const callsign = pickUniqueGermanBotName(usedNames);
     const pickedCommander: CommanderId =
       options?.commanderId && hasCommanderDefinition(options.commanderId)
         ? options.commanderId
@@ -1229,6 +1246,7 @@ export class GameRoom {
   private enterPlacementPhase(): void {
     this.clearBotTimer();
     this.clearTurnTimer();
+    this.matchResultRecorded = false;
     this.state.phase = 'PLACEMENT';
     this.state.winnerId = null;
     this.state.winnerTeamId = null;
@@ -1513,6 +1531,7 @@ export class GameRoom {
     if (res.data.matchFinished) {
       this.clearTurnTimer();
       this.clearBotTimer();
+      this.recordMatchResultIfFinished();
       this.callbacks.onLobbyChanged();
     } else {
       this.scheduleTurnTimerIfNeeded();
@@ -1539,6 +1558,7 @@ export class GameRoom {
     if (res.data.matchFinished) {
       this.clearTurnTimer();
       this.clearBotTimer();
+      this.recordMatchResultIfFinished();
       this.callbacks.onLobbyChanged();
     }
 
@@ -1660,6 +1680,7 @@ export class GameRoom {
       senderId,
       senderName: player ? player.name : spectator!.name,
       senderRole: player ? 'player' : 'spectator',
+      senderIsBot: Boolean(player?.isBot),
       commanderId,
       accentColor,
       teamId: player && this.state.modeConfig.teamsEnabled ? player.teamId : null,
@@ -1794,6 +1815,7 @@ export class GameRoom {
         this.syncAllParticipants();
         if (res.data.nextTurnPlayerId === null) {
           this.clearBotTimer();
+          this.recordMatchResultIfFinished();
           this.callbacks.onLobbyChanged();
         } else {
           this.scheduleTurnTimerIfNeeded();
@@ -1897,6 +1919,47 @@ export class GameRoom {
       executeShotStep(botId);
     }, initialDelay);
     this.botTimer.unref();
+  }
+
+  private recordMatchResultIfFinished(): void {
+    if (!this.leaderboard || this.matchResultRecorded || this.state.phase !== 'FINISHED') {
+      return;
+    }
+    this.matchResultRecorded = true;
+
+    const allPlayers = this.state.playerOrder
+      .map((pid) => this.state.players.get(pid))
+      .filter((p): p is InternalPlayerState => Boolean(p));
+
+    if (allPlayers.length < 2) {
+      return;
+    }
+
+    const isPvp = allPlayers.every((p) => !p.isBot);
+    const humanParticipants = allPlayers
+      .filter((p) => !p.isBot && p.playerToken && !p.playerToken.startsWith('bot_token_'))
+      .map((p) => {
+        const won = this.state.winnerTeamId
+          ? p.teamId === this.state.winnerTeamId
+          : p.id === this.state.winnerId;
+        return {
+          playerId: p.playerToken,
+          name: p.name,
+          won,
+          shipsSunk: p.stats.shipsSunk,
+          shotsFired: p.stats.shotsFired,
+          hits: p.stats.hits
+        };
+      });
+
+    if (humanParticipants.length === 0) {
+      return;
+    }
+
+    this.leaderboard.recordMatch({
+      isPvp,
+      participants: humanParticipants
+    });
   }
 
   private ensureBoardExists(playerId: string): void {

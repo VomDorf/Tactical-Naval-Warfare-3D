@@ -1,4 +1,6 @@
+import { useState } from 'react';
 import { BattleView } from './components/battle/BattleView.js';
+import { LeaderboardModal } from './components/common/LeaderboardModal.js';
 import { CicShell } from './components/layout/CicShell.js';
 import { LobbyBrowser } from './components/lobby/LobbyBrowser.js';
 import { RoomStaging } from './components/lobby/RoomStaging.js';
@@ -9,6 +11,7 @@ import { ArenaThemeProvider } from './themes/arenaThemes.js';
 export function App() {
   const store = useGameStore();
   const { roomState } = store;
+  const [leaderboardOpen, setLeaderboardOpen] = useState(false);
 
   return (
     <ArenaThemeProvider syncedThemeId={roomState?.modeConfig.arenaTheme ?? null}>
@@ -29,6 +32,7 @@ export function App() {
           onRefresh={store.refreshLobby}
           onCreateRoom={store.createRoom}
           onJoinRoom={store.joinRoom}
+          onOpenLeaderboard={() => setLeaderboardOpen(true)}
         />
       )}
 
@@ -45,6 +49,7 @@ export function App() {
           onAddBot={store.addBot}
           onRemoveBot={store.removeBot}
           onStartMatch={store.startMatch}
+          onOpenLeaderboard={() => setLeaderboardOpen(true)}
         />
       )}
 
@@ -74,6 +79,12 @@ export function App() {
           onEnemyGateChange={store.setEnemyPresentationGate}
         />
       )}
+
+      <LeaderboardModal
+        open={leaderboardOpen}
+        playerName={store.playerName}
+        onClose={() => setLeaderboardOpen(false)}
+      />
       </CicShell>
     </ArenaThemeProvider>
   );

@@ -6,6 +6,7 @@ import type { TranslationKey } from '../../i18n/index.js';
 import type { ToastNotice } from '../../state/useGameStore.js';
 import { ARENA_THEME_LIST, useArenaTheme } from '../../themes/arenaThemes.js';
 import { MenuOceanBackdrop } from '../board/three/MenuOceanBackdrop.js';
+import { HelpModal } from '../common/HelpModal.js';
 
 export interface CicShellProps {
   connected: boolean;
@@ -35,6 +36,7 @@ export function CicShell({
   const [ambienceVolume, setAmbienceVolume] = useState<number>(() =>
     Math.round(soundEngine.getAmbienceVolume() * 100)
   );
+  const [helpOpen, setHelpOpen] = useState<boolean>(false);
   const { themeId, theme, isRoomSynced, setThemeId } = useArenaTheme();
 
   const isBattleMode = phase === 'BATTLE' || phase === 'FINISHED';
@@ -220,6 +222,20 @@ export function CicShell({
             </div>
           </div>
 
+          <button
+            type="button"
+            className="cic-help-btn"
+            onClick={() => {
+              soundEngine.uiClick();
+              setHelpOpen(true);
+            }}
+            aria-label={t('header.helpAria')}
+            title={t('header.helpAria')}
+          >
+            <span className="cic-help-icon" aria-hidden="true">?</span>
+            <span>{t('header.helpBtn')}</span>
+          </button>
+
           <span
             className={`nav-status-dot ${connected ? 'is-online' : 'is-offline'}`}
             title={connected ? t('header.connected') : t('header.reconnecting')}
@@ -263,6 +279,8 @@ export function CicShell({
       )}
 
       <main className={`cic-main ${isBattleMode ? 'is-battle-main' : ''}`}>{children}</main>
+
+      <HelpModal open={helpOpen} onClose={() => setHelpOpen(false)} />
     </div>
   );
 }

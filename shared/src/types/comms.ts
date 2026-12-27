@@ -28,6 +28,7 @@ export interface ChatMessageDto {
   senderId: string;
   senderName: string;
   senderRole: ParticipantRole;
+  senderIsBot?: boolean;
   commanderId: CommanderId | null;
   accentColor: string;
   teamId: TeamId | null;

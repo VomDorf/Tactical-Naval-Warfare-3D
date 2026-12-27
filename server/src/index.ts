@@ -1,24 +1,29 @@
 import http from 'node:http';
 import { loadServerConfig } from './config.js';
 import { createExpressApp } from './http/app.js';
+import { LeaderboardStore } from './persistence/LeaderboardStore.js';
 import { RoomManager } from './rooms/RoomManager.js';
 import { attachSocketServer } from './socket/socketServer.js';
 
 const config = loadServerConfig();
+const leaderboard = new LeaderboardStore(
+  config.dataDir ? { dataDir: config.dataDir } : undefined
+);
 
 const roomManager = new RoomManager({
   reconnectGraceMs: config.reconnectGraceMs,
   roomIdleTtlMs: config.roomIdleTtlMs,
-  botTurnDelayMs: config.botTurnDelayMs
+  botTurnDelayMs: config.botTurnDelayMs,
+  leaderboard
 });
 
-const app = createExpressApp(config, roomManager);
+const app = createExpressApp(config, roomManager, leaderboard);
 const httpServer = http.createServer(app);
 const io = attachSocketServer(httpServer, config, roomManager);
 
 httpServer.listen(config.port, '0.0.0.0', () => {
   console.log(
-    `[SCHIFFE-SERVER] Online auf Port ${config.port} (BASE_PATH="${config.basePath}", Socket.IO="${config.basePath === '/' ? '/socket.io' : `${config.basePath}/socket.io`}")`
+    `[SCHIFFE-SERVER] Online auf Port ${config.port} (BASE_PATH="${config.basePath}", Socket.IO="${config.basePath === '/' ? '/socket.io' : `${config.basePath}/socket.io`}", Leaderboard="${leaderboard.filePath}")`
   );
 });
 

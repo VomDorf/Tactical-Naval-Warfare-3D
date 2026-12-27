@@ -495,7 +495,188 @@ export const de = {
   'summary.abilitySonar': '3×3-Sonar-Sweep [{sector}]: {count} ungetroffene(s) Schiffssegment(e) geortet.',
   'summary.abilityCrossSalvo': 'Kreuz-Streusalve bei {coord}: {hits}/{total} Treffer erzielt.',
   'summary.abilityRelocate': 'Ausweichmanöver: {ship} nach {coord} verlegt.',
-  'summary.abilityMine': 'Versteckte Seemine bei {coord} scharf geschaltet.'
+  'summary.abilityMine': 'Versteckte Seemine bei {coord} scharf geschaltet.',
+
+  // Header Help Button & Modal
+  'header.helpBtn': 'HILFE',
+  'header.helpAria': 'Spielhilfe und Anleitung öffnen',
+  'help.title': 'Gefechts-Handbuch & Spielhilfe',
+  'help.subtitle': 'Jederzeit abrufbar — dein laufendes Match läuft im Hintergrund ungestört weiter.',
+  'help.close': 'Schließen',
+  'help.tabEnergy': 'Energie-System',
+  'help.tabRules': 'Zugregeln & Board',
+  'help.tabControls': 'Steuerung & Kürzel',
+
+  'help.energy.intro':
+    'Kommandanten sammeln im Gefecht Energie (0–100), um mächtige aktive Fähigkeiten auszulösen. Pro eigenem Zug darf maximal 1 aktive Fähigkeit eingesetzt werden.',
+  'help.energy.startLabel': 'Start-Energie',
+  'help.energy.startValue': '25 Energie (Ironclad, Valkyrie, Mirage, Aegis) · 20 Energie (Kraken)',
+  'help.energy.turnLabel': 'Pro eigenem Zugbeginn',
+  'help.energy.turnValue': '+15 Energie automatisch für jeden Kommandanten',
+  'help.energy.hitLabel': 'Pro Schiffstreffer',
+  'help.energy.hitValue': '+20 Energie Standard · +24 Energie bei Kraken (+20 % Passiv-Bonus)',
+  'help.energy.missLabel': 'Fehlschuss / Köderboje',
+  'help.energy.missValue': '0 Energie (nur echte Schiffstreffer bringen Treffer-Energie)',
+  'help.energy.crateLabel': 'Versorgungskiste (Energie)',
+  'help.energy.crateValue': '+25 Energie (wenn Versorgungskisten im Raum aktiviert sind)',
+  'help.energy.mineLabel': 'Seemine ausgelöst',
+  'help.energy.mineValue': '−30 Energie Abzug & sofortiger Verlust eines Bonus-Zugs',
+  'help.energy.capLabel': 'Energie-Maximum',
+  'help.energy.capValue': '100 Energie (Überschuss verfällt — rechtzeitig einsetzen!)',
+  'help.energy.costsTitle': 'Kosten & Cooldowns der aktiven Fähigkeiten',
+  'help.energy.howTitle': 'So aktivierst du eine Fähigkeit im Match',
+  'help.energy.howSteps':
+    '1. Sobald dein Energie-Balken unten rechts ausreicht und kein Cooldown läuft, leuchtet der Fähigkeits-Button auf. 2. Klicke den Button (Zielmodus wird aktiv). 3. Wähle je nach Fähigkeit ein Ziel auf dem Gegnerfeld oder deiner eigenen Flotte. 4. Mit erneutem Klick oder Abbrechen brichst du den Zielmodus ohne Kosten ab.',
+  'help.energy.tipsTitle': 'Taktik-Tipps für dein Energie-Management',
+  'help.energy.tip1': 'Lass deine Energie nicht bei 100 stehen — jeder weitere Zug oder Treffer verschenkt Energie.',
+  'help.energy.tip2': 'Mit Treffer-Serie füllst du deinen Balken rasant: 2–3 Treffer reichen fast für die nächste Fähigkeit!',
+  'help.energy.tip3': 'Aegis-Minen kosten den Gegner 30 Energie und stoppen sofort seine Treffer-Serie.',
+
+  'help.rules.turnTitle': 'Zugregeln im Überblick',
+  'help.rules.streakTitle': 'Treffer-Serie (Standard)',
+  'help.rules.streakDesc': 'Bei jedem echten Schiffstreffer bleibst du am Zug und darfst direkt weiterfeuern. Bei Fehlschuss oder Seemine wechselt der Zug.',
+  'help.rules.altTitle': 'Abwechselnd',
+  'help.rules.altDesc': 'Jeder Spieler hat genau 1 Schuss pro Zug, unabhängig von Treffern.',
+  'help.rules.salvoTitle': 'Salven-Modus',
+  'help.rules.salvoDesc': 'Du feuerst so viele Schüsse pro Zug, wie du noch unversenkte Schiffe besitzt.',
+  'help.rules.modesTitle': 'Spielmodi',
+  'help.rules.mode1v1': '1v1 Klassik: Direktes Duell auf 10×10-Gewässern mit optionalen Kommandanten.',
+  'help.rules.mode2v2': '2v2 Team (Flankenangriff): Zuerst zwei 1v1-Duelle; sobald ein Gegner versenkt ist, flankierst du gemeinsam mit deinem Partner den letzten Gegner (2v1) mit geteilter Aufklärung.',
+  'help.rules.modeBr': 'Battle Royale (3–6P): Alle Flotten teilen sich eine große Arena mit Inseln, Versorgungskisten, Seeminen und schrumpfender Sturmzone.',
+  'help.rules.colorsTitle': 'Board-Farben & Markierungen',
+  'help.rules.colorHit': 'Rot / Flammen: Treffer auf einem gegnerischen Schiffssegment.',
+  'help.rules.colorSunk': 'Dunkelrot / Wrack: Vollständig versenktes Schiff (Form wird sichtbar).',
+  'help.rules.colorMiss': 'Weiß / Gischt: Fehlschuss ins offene Wasser.',
+  'help.rules.colorShield': 'Cyan-Schild: Ironclads Flaggschiff-Panzerung hat den ersten Treffer abgewehrt (Feld bleibt intakt & erneut beschießbar!).',
+  'help.rules.colorRepaired': 'Grün-Markierung: Von Ironclad repariertes Segment (muss erneut getroffen werden).',
+  'help.rules.colorMine': 'Orange / Warnung: Ausgelöste Seemine (−30 Energie).',
+  'help.rules.colorCrate': 'Gold / Kiste: Versorgungskiste (+25 Energie oder +1 Extra-Schuss).',
+
+  'help.controls.title': 'Steuerung & Tastenkürzel',
+  'help.controls.colAction': 'Aktion',
+  'help.controls.colInput': 'Eingabe / Taste',
+  'help.controls.rotate': 'Schiff drehen (Aufstellung & Mirage-Ausweichen)',
+  'help.controls.rotateKey': 'R oder Rechtsklick',
+  'help.controls.peek': 'Zwischen eigener Flotte & Zielfeld wechseln',
+  'help.controls.peekKey': 'Tab (oder HUD-Buttons)',
+  'help.controls.fire': 'Feld beschießen / Fähigkeit auf Ziel ausführen',
+  'help.controls.fireKey': 'Linksklick auf Zielfeld',
+  'help.controls.cameraPan': '3D-Kamera schwenken / drehen',
+  'help.controls.cameraPanKey': 'Rechtsklick ziehen (oder 1 Finger)',
+  'help.controls.cameraZoom': 'Kamera hinein- / herauszoomen',
+  'help.controls.cameraZoomKey': 'Mausrad (oder Pinch)',
+  'help.controls.ability': 'Aktive Kommandanten-Fähigkeit aktivieren',
+  'help.controls.abilityKey': 'Klick auf Fähigkeits-Button (unten rechts)',
+  'help.controls.ping': 'Taktischen Map-Ping senden (2v2 / Team)',
+  'help.controls.pingKey': 'Ping-Modus aktivieren + Linksklick',
+
+  // Commander Info Modal
+  'cmdInfo.buttonAria': 'Details zu {name} anzeigen',
+  'cmdInfo.buttonTitle': 'Kommandanten-Details & Anleitung',
+  'cmdInfo.close': 'Schließen',
+  'cmdInfo.passiveTitle': 'Passiv-Fähigkeit (automatisch)',
+  'cmdInfo.activeTitle': 'Aktiv-Fähigkeit',
+  'cmdInfo.costLabel': 'Energiekosten',
+  'cmdInfo.cooldownLabel': 'Cooldown',
+  'cmdInfo.cooldownTurns': '{turns} Züge',
+  'cmdInfo.startEnergyLabel': 'Start-Energie',
+  'cmdInfo.howToUseTitle': 'Anleitung im Gefecht (Schritt für Schritt)',
+  'cmdInfo.shapesTitle': 'Sonder-Schiffsformen (wenn aktiviert)',
+  'cmdInfo.tipsTitle': 'Taktik-Tipps',
+
+  'cmdInfo.ironclad.passiveDetail':
+    'Dein Flaggschiff (5er-Schiff) startet mit einer aktiven Panzerung und absorbiert automatisch den allerersten gegnerischen Treffer ohne Schaden. Das Feld wird als „Abgewehrt“ markiert und muss vom Gegner ein zweites Mal getroffen werden.',
+  'cmdInfo.ironclad.activeDetail':
+    'Repariert 1 bereits getroffenes Segment eines eigenen, noch nicht versenkten Schiffs. Das Segment wird wieder vollständig intakt und muss vom Gegner erneut getroffen werden.',
+  'cmdInfo.ironclad.steps':
+    '1. Warte, bis mindestens 55 Energie bereitstehen und ein eigenes Schiff beschädigt (aber noch nicht versenkt) ist. 2. Klicke unten rechts auf „Notfall-Reparatur“. 3. Die Ansicht wechselt automatisch zu deiner eigenen Flotte. 4. Klicke auf ein rot markiertes, getroffenes Segment deines Schiffs, um es sofort zu heilen.',
+  'cmdInfo.ironclad.shapesDetail':
+    'Mit Sonderformen erhältst du einen gepanzerten L-Kreuzer (5, Flaggschiff) und eine kompakte 2×2-Festung (4) statt gerader Linien — schwerer über klassische Schachbrett-Muster zu knacken.',
+  'cmdInfo.ironclad.tips':
+    '• Repariere vorrangig große Schiffe (4er/5er), bevor der Gegner sie mit dem letzten Treffer versenken kann.\n• Nach einem abgewehrten Flaggschiff-Treffer weiß der Gegner zwar die Position, verliert aber wertvolles Tempo.',
+
+  'cmdInfo.valkyrie.passiveDetail':
+    'Immer wenn du ein gegnerisches Schiff vollständig versenkst, werden automatisch alle bis zu 8 angrenzenden Nachbarfelder rund um das Wrack als freies Wasser aufgedeckt (sofern „Angrenzen erlaubt“ aus ist).',
+  'cmdInfo.valkyrie.activeDetail':
+    'Scannt einen 3×3-Sektor (9 Felder) auf dem gegnerischen Brett und meldet dir exakt, wie viele noch ungetroffene Schiffssegmente darin liegen — ohne das genaue Feld zu verraten. Achtung: Ein intaktes Aegis-Flaggschiff in der Nähe kann den Scan stören!',
+  'cmdInfo.valkyrie.steps':
+    '1. Sammle 50 Energie (Cooldown: 2 Züge). 2. Klicke unten rechts auf „3×3-Sonar-Sweep“. 3. Fahre auf dem Gegnerfeld über den gewünschten 3×3-Bereich (grüner Rahmen zeigt das Scan-Fenster). 4. Klicke ins Zentrum des Bereichs — das Ergebnis bleibt als Markierung auf deiner Karte erhalten.',
+  'cmdInfo.valkyrie.shapesDetail':
+    'Mit Sonderformen führt ein T-Aufklärungsträger (5, Flaggschiff) deine schmale, schnelle Linienflotte (4 · 3 · 3 · 2) an.',
+  'cmdInfo.valkyrie.tips':
+    '• Zeigt der Sonar „0“ an, kannst du alle 9 Felder komplett ignorieren und sparst bis zu 9 Züge!\n• Kombiniere Treffer-Serie mit Valkyries Passiv: Jedes versenkte Schiff räumt sofort das Umfeld frei.',
+
+  'cmdInfo.kraken.passiveDetail':
+    'Jeder echte Schiffstreffer liefert dir automatisch +20 % Bonus-Energie (+24 statt +20 Energie pro Treffer). So lädst du deine teure Kreuz-Streusalve deutlich schneller auf.',
+  'cmdInfo.kraken.activeDetail':
+    'Feuert eine massive 5-Felder-Salve in Kreuzform (Zentrum + oben, unten, links, rechts) gleichzeitig auf das gegnerische Brett ab. Trifft auch Schiffe, Minen oder Kisten in einem Schlag!',
+  'cmdInfo.kraken.steps':
+    '1. Lade 70 Energie auf (Start-Energie: 20, Cooldown: 3 Züge). 2. Klicke unten rechts auf „Kreuz-Streusalve“. 3. Bewege die Maus über das Gegnerfeld — das 5-Felder-Kreuz wird als Vorschau angezeigt. 4. Klicke auf das Zentrum, um alle 5 Granaten gleichzeitig abzufeuern.',
+  'cmdInfo.kraken.shapesDetail':
+    'Mit Sonderformen kommandierst du ein Kreuz-Flaggschiff (5) und ein Z-Korsarenschiff (4) — extrem unberechenbare Trefferbilder für den Gegner.',
+  'cmdInfo.kraken.tips':
+    '• Setze die Kreuz-Streusalve bevorzugt in noch unaufgedeckten Bereichen ein, um mehrere Schiffe gleichzeitig aufzuspüren.\n• Dank Treffer-Energie bekommst du bei 2–3 Treffern in einer Salve sofort 48–72 Energie zurück!',
+
+  'cmdInfo.mirage.passiveDetail':
+    'In der Aufstellungsphase kannst du zusätzlich zu deinen 5 Schiffen 1 versteckte Köderboje auf freiem Wasser platzieren. Schießt der Gegner darauf, wird ihm ein „Treffer“ angezeigt — er verschwendet weitere Schüsse rund um eine Attrappe!',
+  'cmdInfo.mirage.activeDetail':
+    'Versetzt eines deiner völlig unbeschädigten Schiffe heimlich um bis zu 2 Felder (inkl. Drehen). Der Gegner erhält nur eine vage Warnung über Schiffsbewegung, erfährt aber weder welches Schiff noch wohin es gezogen ist.',
+  'cmdInfo.mirage.steps':
+    '1. Sammle 55 Energie (Cooldown: 3 Züge). 2. Klicke unten rechts auf „Ausweichmanöver“ — die Kamera wechselt zu deiner Flotte. 3. Klicke zuerst eines deiner unbeschädigten Schiffe an. 4. Drehe bei Bedarf mit R / Rechtsklick und klicke dann auf die neue Zielposition (max. 2 Felder entfernt).',
+  'cmdInfo.mirage.shapesDetail':
+    'Mit Sonderformen besteht deine Flotte aus S-Stealth-Träger (5), L-Stealth-Kreuzer (4), Winkel-Tarnschiff (3) sowie 3er- und 2er-Booten.',
+  'cmdInfo.mirage.tips':
+    '• Platziere die Köderboje abseits deiner echten Flotte mit genügend Platz drumherum, damit der Gegner dort 3–4 Schüsse verliert.\n• Nutze Ausweichmanöver, wenn ein feindlicher Sonar-Scan ein großes Schiff entdeckt hat.',
+
+  'cmdInfo.aegis.passiveDetail':
+    'Solange dein Flaggschiff nicht versenkt ist, sendet es automatisch ein ECM-Störfeld im Radius von 2 Feldern aus. Jeder gegnerische Valkyrie-Sonar-Scan in diesem Bereich wird gestört und liefert kein Ergebnis.',
+  'cmdInfo.aegis.activeDetail':
+    'Legt eine für den Gegner unsichtbare Seemine auf ein freies Wasserfeld deines eigenen Bretts. Schießt der Gegner auf die Mine, verliert er sofort 30 Energie und sein Bonus-Zug (Treffer-Serie) wird abgebrochen.',
+  'cmdInfo.aegis.steps':
+    '1. Sammle 45 Energie (günstigste Fähigkeit, Cooldown: 2 Züge). 2. Klicke unten rechts auf „Versteckte Seemine“ — die Ansicht wechselt auf dein eigenes Brett. 3. Klicke auf ein beliebiges freies, unbeschossenes Wasserfeld. 4. Die Mine ist sofort scharf (für dich sichtbar, für Gegner verborgen).',
+  'cmdInfo.aegis.shapesDetail':
+    'Mit Sonderformen schützt du ein U-Kommandoschiff (5, Flaggschiff), eine Winkel-Eskorte (4) und eine Winkel-Korvette (3).',
+  'cmdInfo.aegis.tips':
+    '• Platziere Seeminen in beliebten Schachbrett-Suchfeldern oder neben einem getroffenen Schiff, um Treffer-Serien abzuwürgen.\n• Verstecke dein Flaggschiff gut, damit dein ECM-Störfeld möglichst lange aktiv bleibt.',
+
+  // Leaderboard Modal & Identity
+  'leaderboard.openBtn': 'Bestenliste',
+  'leaderboard.title': 'Bestenliste',
+  'leaderboard.subtitle': 'Kein Account nötig — deine ID bleibt lokal gespeichert ({name} {tag}).',
+  'leaderboard.filterAll': 'Gesamt',
+  'leaderboard.filterPvp': 'Nur PvP (ohne Bots)',
+  'leaderboard.pvpHint': 'Bot-Matches zählen nicht in der PvP-Wertung — fairer Wettbewerb gegen echte Spieler.',
+  'leaderboard.refresh': 'Aktualisieren',
+  'leaderboard.close': 'Schließen',
+  'leaderboard.loading': 'Lade Bestenliste...',
+  'leaderboard.error': 'Bestenliste konnte nicht geladen werden.',
+  'leaderboard.emptyAll': 'Noch keine abgeschlossenen Matches aufgezeichnet. Spiele dein erstes Gefecht!',
+  'leaderboard.emptyPvp': 'Noch keine reinen PvP-Matches ohne KI-Bots aufgezeichnet.',
+  'leaderboard.colRank': '#',
+  'leaderboard.colPlayer': 'Spieler',
+  'leaderboard.colWins': 'Siege',
+  'leaderboard.colLosses': 'Nied.',
+  'leaderboard.colMatches': 'Spiele',
+  'leaderboard.colWinRate': 'Quote',
+  'leaderboard.colSunk': 'Versenkt',
+  'leaderboard.colAccuracy': 'Treffer %',
+  'leaderboard.colLastActive': 'Aktiv',
+  'leaderboard.yourRankLabel': 'Deine Platzierung',
+  'leaderboard.unrankedSelf': 'Du hast in dieser Kategorie noch kein gewertetes Match abgeschlossen ({tag}).',
+  'leaderboard.youBadge': 'DU',
+  'leaderboard.idToggle': 'ID kopieren / wiederherstellen',
+  'leaderboard.idYourCode': 'Deine Spieler-ID ({tag}):',
+  'leaderboard.idCopy': 'ID kopieren',
+  'leaderboard.idCopied': 'Kopiert!',
+  'leaderboard.idRestoreLabel': 'ID von anderem Browser einfügen:',
+  'leaderboard.idRestorePlaceholder': 'Spieler-ID (UUID) hier einfügen...',
+  'leaderboard.idRestoreBtn': 'Übernehmen',
+  'leaderboard.idRestoreSuccess': 'Spieler-ID erfolgreich wiederhergestellt ({tag})!',
+  'leaderboard.idRestoreInvalid': 'Ungültige ID — bitte mindestens 16 Zeichen (Buchstaben, Zahlen, Bindestriche) einfügen.',
+  'leaderboard.justNow': 'Gerade eben',
+  'leaderboard.minutesAgo': 'vor {n} Min.',
+  'leaderboard.hoursAgo': 'vor {n} Std.',
+  'leaderboard.daysAgo': 'vor {n} T.'
 } as const;
 
 export type TranslationKey = keyof typeof de;

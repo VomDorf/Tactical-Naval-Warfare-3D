@@ -306,6 +306,7 @@ export function sanitizeStateForPlayer(
       return {
         playerId: p.id,
         playerName: p.name,
+        isBot: p.isBot,
         teamId: p.teamId,
         shotsFired: p.stats.shotsFired,
         hits: p.stats.hits,

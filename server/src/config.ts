@@ -4,6 +4,7 @@ export interface ServerConfig {
   reconnectGraceMs: number;
   roomIdleTtlMs: number;
   botTurnDelayMs: number;
+  dataDir?: string;
   clientDistPath?: string;
 }
 
@@ -24,12 +25,14 @@ export function loadServerConfig(env: NodeJS.ProcessEnv = process.env): ServerCo
   const reconnectGraceMs = Number.parseInt(env.RECONNECT_GRACE_MS ?? '120000', 10);
   const roomIdleTtlMs = Number.parseInt(env.ROOM_IDLE_TTL_MS ?? '1800000', 10);
   const botTurnDelayMs = Number.parseInt(env.BOT_TURN_DELAY_MS ?? '1800', 10);
+  const dataDir = env.DATA_DIR?.trim() || undefined;
 
   return {
     port: Number.isFinite(port) && port > 0 ? port : 4112,
     basePath: normalizeBasePath(env.BASE_PATH),
     reconnectGraceMs: Number.isFinite(reconnectGraceMs) && reconnectGraceMs >= 0 ? reconnectGraceMs : 120000,
     roomIdleTtlMs: Number.isFinite(roomIdleTtlMs) && roomIdleTtlMs > 0 ? roomIdleTtlMs : 1800000,
-    botTurnDelayMs: Number.isFinite(botTurnDelayMs) && botTurnDelayMs >= 0 ? botTurnDelayMs : 1800
+    botTurnDelayMs: Number.isFinite(botTurnDelayMs) && botTurnDelayMs >= 0 ? botTurnDelayMs : 1800,
+    ...(dataDir ? { dataDir } : {})
   };
 }

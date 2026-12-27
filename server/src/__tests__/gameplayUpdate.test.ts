@@ -370,6 +370,7 @@ describe('4. Ironclad Shield & Emergency Repair State & Event Synchronization', 
       options: {
         playerName: 'Attacker',
         visibility: 'private',
+        turnRule: 'alternating',
         ...commanderModeToFlags('full')
       }
     });

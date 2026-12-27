@@ -32,3 +32,15 @@ export function updateSocketAuthName(playerName: string): void {
     playerName
   };
 }
+
+export function reconnectSocketWithToken(playerName?: string): void {
+  const socket = getSocketClient();
+  socket.auth = {
+    playerToken: getOrCreatePlayerToken(),
+    playerName: playerName ?? getStoredPlayerName()
+  };
+  if (socket.connected) {
+    socket.disconnect();
+  }
+  socket.connect();
+}

@@ -13,6 +13,7 @@ import {
   type SanitizedRoomState
 } from '@schiffe/shared';
 import { getGameModeStrategy } from '../engine/modes/index.js';
+import type { LeaderboardStore } from '../persistence/LeaderboardStore.js';
 import { GameRoom, type RoomOpResult } from './GameRoom.js';
 import { SessionRegistry } from './SessionRegistry.js';
 
@@ -34,11 +35,13 @@ export interface RoomManagerOptions {
   roomIdleTtlMs: number;
   botTurnDelayMs: number;
   cleanupIntervalMs?: number;
+  leaderboard?: LeaderboardStore;
   hooks?: RoomManagerHooks;
 }
 
 export class RoomManager {
   public readonly sessions = new SessionRegistry();
+  public readonly leaderboard?: LeaderboardStore;
   private readonly rooms = new Map<string, GameRoom>();
   private readonly reconnectGraceMs: number;
   private readonly roomIdleTtlMs: number;
@@ -50,6 +53,7 @@ export class RoomManager {
     this.reconnectGraceMs = opts.reconnectGraceMs;
     this.roomIdleTtlMs = opts.roomIdleTtlMs;
     this.botTurnDelayMs = opts.botTurnDelayMs;
+    this.leaderboard = opts.leaderboard;
     this.hooks = opts.hooks ?? {};
 
     const intervalMs = opts.cleanupIntervalMs ?? 60_000;
@@ -191,6 +195,7 @@ export class RoomManager {
       modeConfig,
       reconnectGraceMs: this.reconnectGraceMs,
       botTurnDelayMs: this.botTurnDelayMs,
+      leaderboard: this.leaderboard,
       callbacks: {
         sendStateToSocket: (sid, state) => this.hooks.sendStateToSocket?.(sid, state),
         sendEventToSocket: this.hooks.sendEventToSocket

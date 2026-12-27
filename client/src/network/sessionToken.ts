@@ -1,3 +1,5 @@
+import { derivePlayerTag } from '@schiffe/shared';
+
 const TOKEN_STORAGE_KEY = 'schiffe_cic_player_token_v1';
 const NAME_STORAGE_KEY = 'schiffe_cic_player_name_v1';
 
@@ -28,6 +30,23 @@ export function getOrCreatePlayerToken(): string {
   } catch {
     return generateFallbackUuid();
   }
+}
+
+export function getPlayerTag(playerId?: string): string {
+  return derivePlayerTag(playerId ?? getOrCreatePlayerToken());
+}
+
+export function restorePlayerToken(rawToken: string): { ok: true; token: string; tag: string } | { ok: false } {
+  const cleaned = rawToken.trim().slice(0, 128);
+  if (cleaned.length < 16 || !/^[A-Za-z0-9_-]+$/.test(cleaned)) {
+    return { ok: false };
+  }
+  try {
+    window.localStorage.setItem(TOKEN_STORAGE_KEY, cleaned);
+  } catch {
+    // Ignore storage errors
+  }
+  return { ok: true, token: cleaned, tag: derivePlayerTag(cleaned) };
 }
 
 export function getStoredPlayerName(): string {

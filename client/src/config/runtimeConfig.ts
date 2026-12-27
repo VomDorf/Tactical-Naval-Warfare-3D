@@ -24,3 +24,9 @@ export function getSocketIoPath(): string {
   const base = getRuntimeBasePath();
   return base === '/' ? '/socket.io' : `${base}/socket.io`;
 }
+
+export function getApiUrl(endpoint: string): string {
+  const normalized = endpoint.startsWith('/') ? endpoint : `/${endpoint}`;
+  const base = getRuntimeBasePath();
+  return base === '/' ? normalized : `${base}${normalized}`;
+}

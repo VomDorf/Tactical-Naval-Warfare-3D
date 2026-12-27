@@ -497,5 +497,186 @@ export const en: Record<TranslationKey, string> = {
   'summary.abilitySonar': '3×3 Sonar Sweep [{sector}]: {count} unhit ship segment(s) detected.',
   'summary.abilityCrossSalvo': 'Cross Salvo at {coord}: {hits}/{total} hit(s) scored.',
   'summary.abilityRelocate': 'Evasive Maneuver: {ship} relocated to {coord}.',
-  'summary.abilityMine': 'Hidden sea mine armed at {coord}.'
+  'summary.abilityMine': 'Hidden sea mine armed at {coord}.',
+
+  // Header Help Button & Modal
+  'header.helpBtn': 'HELP',
+  'header.helpAria': 'Open game help and guide',
+  'help.title': 'Combat Manual & Game Guide',
+  'help.subtitle': 'Available anytime — your active match continues uninterrupted in the background.',
+  'help.close': 'Close',
+  'help.tabEnergy': 'Energy System',
+  'help.tabRules': 'Rules & Board',
+  'help.tabControls': 'Controls & Keys',
+
+  'help.energy.intro':
+    'Commanders build Energy (0–100) during battle to trigger powerful active abilities. At most 1 active ability can be used per turn.',
+  'help.energy.startLabel': 'Starting Energy',
+  'help.energy.startValue': '25 Energy (Ironclad, Valkyrie, Mirage, Aegis) · 20 Energy (Kraken)',
+  'help.energy.turnLabel': 'Start of Each Turn',
+  'help.energy.turnValue': '+15 Energy automatically for every commander',
+  'help.energy.hitLabel': 'Per Ship Hit',
+  'help.energy.hitValue': '+20 Energy standard · +24 Energy for Kraken (+20% passive bonus)',
+  'help.energy.missLabel': 'Miss / Decoy Buoy',
+  'help.energy.missValue': '0 Energy (only real ship hits grant hit energy)',
+  'help.energy.crateLabel': 'Supply Crate (Energy)',
+  'help.energy.crateValue': '+25 Energy (when Supply Crates are enabled in the room)',
+  'help.energy.mineLabel': 'Sea Mine Triggered',
+  'help.energy.mineValue': '−30 Energy drained & immediate cancellation of any bonus turn',
+  'help.energy.capLabel': 'Energy Cap',
+  'help.energy.capValue': '100 Energy max (overflow is lost — spend it in time!)',
+  'help.energy.costsTitle': 'Active Ability Costs & Cooldowns',
+  'help.energy.howTitle': 'How to Trigger an Ability in Battle',
+  'help.energy.howSteps':
+    '1. Once your energy bar (bottom-right) is high enough and off cooldown, the ability button lights up. 2. Click the button to enter targeting mode. 3. Click a target on the enemy board or your own fleet depending on the ability. 4. Click again or cancel to exit targeting mode with no cost.',
+  'help.energy.tipsTitle': 'Energy Management Tips',
+  'help.energy.tip1': 'Avoid sitting at 100 Energy — every additional turn or hit wastes overflow energy.',
+  'help.energy.tip2': 'With Hit Streak active, energy ramps up fast: 2–3 hits almost pay for your next ability!',
+  'help.energy.tip3': 'Aegis mines drain 30 enemy energy and immediately break an opponent\'s hit streak.',
+
+  'help.rules.turnTitle': 'Turn Rules Overview',
+  'help.rules.streakTitle': 'Hit Streak (Default)',
+  'help.rules.streakDesc': 'Every real ship hit keeps your turn going so you can fire again immediately. A miss or sea mine ends your turn.',
+  'help.rules.altTitle': 'Alternating',
+  'help.rules.altDesc': 'Each player fires exactly 1 shot per turn regardless of hits.',
+  'help.rules.salvoTitle': 'Salvo Mode',
+  'help.rules.salvoDesc': 'Fire as many shots per turn as you have unsunk ships remaining.',
+  'help.rules.modesTitle': 'Game Modes',
+  'help.rules.mode1v1': '1v1 Classic: Head-to-head duel on 10×10 waters with optional commanders.',
+  'help.rules.mode2v2': '2v2 Team (Flank Attack): Starts as two 1v1 duels; once an opponent is eliminated, you flank the last enemy together with your ally (2v1) with shared intel.',
+  'help.rules.modeBr': 'Battle Royale (3–6P): All fleets share one large arena with islands, supply crates, sea mines, and a shrinking storm zone.',
+  'help.rules.colorsTitle': 'Board Colors & Markers',
+  'help.rules.colorHit': 'Red / Fire: Confirmed hit on an enemy ship segment.',
+  'help.rules.colorSunk': 'Dark Red / Wreck: Fully sunk ship (shape revealed).',
+  'help.rules.colorMiss': 'White / Splash: Miss into open water.',
+  'help.rules.colorShield': 'Cyan Shield: Ironclad\'s flagship armor absorbed the first hit (cell stays intact & targetable again!).',
+  'help.rules.colorRepaired': 'Green Marker: Segment repaired by Ironclad (must be hit again).',
+  'help.rules.colorMine': 'Orange / Warning: Detonated sea mine (−30 Energy).',
+  'help.rules.colorCrate': 'Gold / Crate: Supply crate (+25 Energy or +1 Extra Shot).',
+
+  'help.controls.title': 'Controls & Shortcuts',
+  'help.controls.colAction': 'Action',
+  'help.controls.colInput': 'Input / Key',
+  'help.controls.rotate': 'Rotate ship (Deployment & Mirage Evasive Maneuver)',
+  'help.controls.rotateKey': 'R or Right-Click',
+  'help.controls.peek': 'Switch between Own Fleet & Target Board',
+  'help.controls.peekKey': 'Tab (or HUD buttons)',
+  'help.controls.fire': 'Fire at cell / Execute ability on target',
+  'help.controls.fireKey': 'Left-Click on target cell',
+  'help.controls.cameraPan': 'Orbit / Pan 3D camera',
+  'help.controls.cameraPanKey': 'Right-Click drag (or 1 finger)',
+  'help.controls.cameraZoom': 'Zoom camera in / out',
+  'help.controls.cameraZoomKey': 'Mouse wheel (or Pinch)',
+  'help.controls.ability': 'Activate commander active ability',
+  'help.controls.abilityKey': 'Click ability button (bottom-right)',
+  'help.controls.ping': 'Send tactical map ping (2v2 / Team)',
+  'help.controls.pingKey': 'Enable Ping mode + Left-Click',
+
+  // Commander Info Modal
+  'cmdInfo.buttonAria': 'Show details for {name}',
+  'cmdInfo.buttonTitle': 'Commander Details & Guide',
+  'cmdInfo.close': 'Close',
+  'cmdInfo.passiveTitle': 'Passive Ability (Automatic)',
+  'cmdInfo.activeTitle': 'Active Ability',
+  'cmdInfo.costLabel': 'Energy Cost',
+  'cmdInfo.cooldownLabel': 'Cooldown',
+  'cmdInfo.cooldownTurns': '{turns} turns',
+  'cmdInfo.startEnergyLabel': 'Starting Energy',
+  'cmdInfo.howToUseTitle': 'Step-by-Step In-Match Guide',
+  'cmdInfo.shapesTitle': 'Special Ship Shapes (When Enabled)',
+  'cmdInfo.tipsTitle': 'Tactical Tips',
+
+  'cmdInfo.ironclad.passiveDetail':
+    'Your flagship (5-cell ship) begins with active armor plating and automatically absorbs the very first enemy hit without taking damage. The cell is marked "Shielded" and must be hit a second time.',
+  'cmdInfo.ironclad.activeDetail':
+    'Heals 1 damaged segment of an own unsunk ship. The segment becomes fully intact again and must be hit again by the enemy.',
+  'cmdInfo.ironclad.steps':
+    '1. Wait until you have at least 55 Energy and one of your ships is damaged (not yet sunk). 2. Click "Emergency Repair" in the bottom-right HUD. 3. The camera automatically switches to your own fleet. 4. Click a red hit segment on your ship to repair it immediately.',
+  'cmdInfo.ironclad.shapesDetail':
+    'With special shapes enabled, you deploy an Armored L-Battlecruiser (5, Flagship) and a compact 2×2 Fortress (4) instead of straight lines — much harder to crack with standard checkerboard searches.',
+  'cmdInfo.ironclad.tips':
+    '• Prioritize repairing large ships (4–5 cells) before the enemy finishes them off.\n• Even after your flagship shield absorbs a hit, the enemy loses tempo having to shoot that cell again.',
+
+  'cmdInfo.valkyrie.passiveDetail':
+    'Whenever you fully sink an enemy ship, all up to 8 adjacent neighboring water cells around the wreck are automatically revealed as clear water.',
+  'cmdInfo.valkyrie.activeDetail':
+    'Scans a 3×3 sector (9 cells) on the enemy board and reports the exact count of unhit ship segments inside — Fog-of-War safe. Note: An intact enemy Aegis flagship nearby can jam the scan!',
+  'cmdInfo.valkyrie.steps':
+    '1. Gather 50 Energy (Cooldown: 2 turns). 2. Click "3×3 Sonar Sweep" in the bottom-right HUD. 3. Hover over the enemy board to preview the 3×3 scan frame. 4. Click the center cell — the intel count stays pinned on your tactical map.',
+  'cmdInfo.valkyrie.shapesDetail':
+    'With special shapes enabled, a T-Recon Carrier (5, Flagship) leads your sleek, fast line fleet (4 · 3 · 3 · 2).',
+  'cmdInfo.valkyrie.tips':
+    '• A Sonar result of "0" lets you completely skip all 9 cells, saving up to 9 turns!\n• Pair Hit Streak with Valkyrie\'s passive: every sunk ship instantly clears surrounding waters.',
+
+  'cmdInfo.kraken.passiveDetail':
+    'Every real ship hit automatically grants +20% bonus energy (+24 instead of +20 energy per hit), letting you charge your Cross Salvo significantly faster.',
+  'cmdInfo.kraken.activeDetail':
+    'Fires a devastating 5-cell cross volley (center + north, south, east, west) simultaneously at the enemy board. Can hit multiple ships, mines, or crates in one strike!',
+  'cmdInfo.kraken.steps':
+    '1. Charge 70 Energy (Starting Energy: 20, Cooldown: 3 turns). 2. Click "Cross Salvo" in the bottom-right HUD. 3. Hover over the enemy board to preview the 5-cell cross pattern. 4. Click the center cell to launch all 5 shells at once.',
+  'cmdInfo.kraken.shapesDetail':
+    'With special shapes enabled, you command a Cross Flagship (5) and a Z-Corsair (4) — unpredictable silhouettes that throw off enemy targeting.',
+  'cmdInfo.kraken.tips':
+    '• Fire Cross Salvo into unexplored sectors to uncover multiple ships at once.\n• Thanks to Kraken\'s passive, scoring 2–3 hits in a single salvo refunds 48–72 Energy immediately!',
+
+  'cmdInfo.mirage.passiveDetail':
+    'During deployment, you can place 1 hidden Decoy Buoy on open water in addition to your 5 ships. When shot, it reports a "Hit" to the enemy — baiting them into wasting follow-up shots around a fake target!',
+  'cmdInfo.mirage.activeDetail':
+    'Secretly relocates one of your completely undamaged ships by up to 2 cells (including rotation). Opponents only receive a vague movement alert without knowing which ship moved or where.',
+  'cmdInfo.mirage.steps':
+    '1. Gather 55 Energy (Cooldown: 3 turns). 2. Click "Evasive Maneuver" in the bottom-right HUD — the view switches to your own fleet. 3. Click one of your undamaged ships first. 4. Rotate with R / Right-Click if desired, then click the new destination (max 2 cells away).',
+  'cmdInfo.mirage.shapesDetail':
+    'With special shapes enabled, your fleet features an S-Stealth Carrier (5), L-Stealth Cruiser (4), Angle Stealth Ship (3), plus 3- and 2-cell escorts.',
+  'cmdInfo.mirage.tips':
+    '• Place the Decoy Buoy away from your real fleet with open space around it so enemies waste 3–4 shots probing it.\n• Use Evasive Maneuver right after an enemy Sonar Sweep spots a big ship.',
+
+  'cmdInfo.aegis.passiveDetail':
+    'As long as your flagship remains unsunk, it automatically projects an ECM jamming field within a 2-cell radius. Any enemy Valkyrie Sonar Sweep overlapping that area is jammed and returns no count.',
+  'cmdInfo.aegis.activeDetail':
+    'Arms an invisible Sea Mine on an empty water cell on your own board. If the enemy shoots that cell, they immediately lose 30 Energy and any bonus turn (Hit Streak) is cancelled.',
+  'cmdInfo.aegis.steps':
+    '1. Gather 45 Energy (lowest cost ability, Cooldown: 2 turns). 2. Click "Hidden Sea Mine" in the bottom-right HUD — the view switches to your own board. 3. Click any unoccupied, untargeted water cell. 4. The mine is immediately armed (visible to you, hidden from enemies).',
+  'cmdInfo.aegis.shapesDetail':
+    'With special shapes enabled, you defend a U-Command Ship (5, Flagship), an Angle Escort (4), and an Angle Corvette (3).',
+  'cmdInfo.aegis.tips':
+    '• Place Sea Mines on popular checkerboard search tiles or right next to a damaged ship to shut down enemy hit streaks.\n• Protect your flagship so your ECM jamming aura stays active as long as possible.',
+
+  // Leaderboard Modal & Identity
+  'leaderboard.openBtn': 'Leaderboard',
+  'leaderboard.title': 'Leaderboard',
+  'leaderboard.subtitle': 'No account required — your ID is saved locally ({name} {tag}).',
+  'leaderboard.filterAll': 'Overall',
+  'leaderboard.filterPvp': 'PvP Only (No Bots)',
+  'leaderboard.pvpHint': 'Bot matches do not count toward PvP rankings — fair competition against real players.',
+  'leaderboard.refresh': 'Refresh',
+  'leaderboard.close': 'Close',
+  'leaderboard.loading': 'Loading leaderboard...',
+  'leaderboard.error': 'Could not load leaderboard.',
+  'leaderboard.emptyAll': 'No finished matches recorded yet. Play your first battle!',
+  'leaderboard.emptyPvp': 'No pure PvP matches (without AI bots) recorded yet.',
+  'leaderboard.colRank': '#',
+  'leaderboard.colPlayer': 'Player',
+  'leaderboard.colWins': 'Wins',
+  'leaderboard.colLosses': 'Losses',
+  'leaderboard.colMatches': 'Matches',
+  'leaderboard.colWinRate': 'Win %',
+  'leaderboard.colSunk': 'Sunk',
+  'leaderboard.colAccuracy': 'Acc %',
+  'leaderboard.colLastActive': 'Active',
+  'leaderboard.yourRankLabel': 'Your Rank',
+  'leaderboard.unrankedSelf': 'You have not completed a ranked match in this category yet ({tag}).',
+  'leaderboard.youBadge': 'YOU',
+  'leaderboard.idToggle': 'Copy / Restore ID',
+  'leaderboard.idYourCode': 'Your Player ID ({tag}):',
+  'leaderboard.idCopy': 'Copy ID',
+  'leaderboard.idCopied': 'Copied!',
+  'leaderboard.idRestoreLabel': 'Paste ID from another browser:',
+  'leaderboard.idRestorePlaceholder': 'Paste Player ID (UUID) here...',
+  'leaderboard.idRestoreBtn': 'Apply',
+  'leaderboard.idRestoreSuccess': 'Player ID restored successfully ({tag})!',
+  'leaderboard.idRestoreInvalid': 'Invalid ID — please paste at least 16 characters (letters, numbers, hyphens).',
+  'leaderboard.justNow': 'Just now',
+  'leaderboard.minutesAgo': '{n}m ago',
+  'leaderboard.hoursAgo': '{n}h ago',
+  'leaderboard.daysAgo': '{n}d ago'
 };

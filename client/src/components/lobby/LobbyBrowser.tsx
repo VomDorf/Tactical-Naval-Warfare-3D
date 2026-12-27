@@ -21,6 +21,7 @@ import {
 import { soundEngine } from '../../audio/index.js';
 import { useI18n } from '../../i18n/LanguageContext.js';
 import type { TranslationKey } from '../../i18n/index.js';
+import { getPlayerTag } from '../../network/sessionToken.js';
 import { ARENA_THEME_LIST } from '../../themes/arenaThemes.js';
 
 export interface LobbyBrowserProps {
@@ -31,6 +32,7 @@ export interface LobbyBrowserProps {
   onRefresh: () => void;
   onCreateRoom: (opts: Omit<RoomCreateOptions, 'playerName'>) => Promise<boolean>;
   onJoinRoom: (opts: Omit<RoomJoinOptions, 'playerName'>) => Promise<boolean>;
+  onOpenLeaderboard: () => void;
 }
 
 const GAME_MODE_IDS: readonly GameModeId[] = ['classic_1v1', 'team_2v2', 'battle_royale', 'custom'];
@@ -49,9 +51,11 @@ export function LobbyBrowser({
   busy,
   onRefresh,
   onCreateRoom,
-  onJoinRoom
+  onJoinRoom,
+  onOpenLeaderboard
 }: LobbyBrowserProps) {
   const { t } = useI18n();
+  const playerTag = getPlayerTag();
   // Create Room State
   const [modeId, setModeId] = useState<GameModeId>('classic_1v1');
   const [visibility, setVisibility] = useState<RoomVisibility>('public');
@@ -59,7 +63,7 @@ export function LobbyBrowser({
   const [boardSize, setBoardSize] = useState<number>(10);
   const [brDensity, setBrDensity] = useState<BattleRoyaleDensity>(DEFAULT_BATTLE_ROYALE_DENSITY);
   const [maxPlayers, setMaxPlayers] = useState<number>(2);
-  const [turnRule, setTurnRule] = useState<TurnRule>('alternating');
+  const [turnRule, setTurnRule] = useState<TurnRule>('streak_on_hit');
   const [turnTimerSeconds, setTurnTimerSeconds] = useState<number>(0);
   const [islandRatio, setIslandRatio] = useState<number>(0);
   const [allowAdjacentShips, setAllowAdjacentShips] = useState<boolean>(false);
@@ -165,8 +169,24 @@ export function LobbyBrowser({
             onChange={(e) => onChangePlayerName(e.target.value)}
             placeholder={t('lobby.callsignPlaceholder')}
           />
+          <span className="player-tag-chip" title={playerTag}>
+            {playerTag}
+          </span>
         </div>
-        <div className="cic-hint">{t('lobby.sessionHint')}</div>
+        <div className="lobby-identity-right">
+          <div className="cic-hint">{t('lobby.sessionHint')}</div>
+          <button
+            type="button"
+            className="cic-btn cic-btn-secondary cic-btn-sm lb-open-btn"
+            onClick={() => {
+              soundEngine.uiClick();
+              onOpenLeaderboard();
+            }}
+          >
+            <span aria-hidden="true">🏆</span>
+            <span>{t('leaderboard.openBtn')}</span>
+          </button>
+        </div>
       </section>
 
       <div className="lobby-columns">

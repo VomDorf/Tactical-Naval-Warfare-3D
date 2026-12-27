@@ -24,6 +24,8 @@ import { useI18n } from '../../i18n/LanguageContext.js';
 import type { TranslationKey } from '../../i18n/index.js';
 import { ARENA_THEME_LIST } from '../../themes/arenaThemes.js';
 import { CombatLog } from '../battle/CombatLog.js';
+import { BotBadge } from '../common/BotBadge.js';
+import { CommanderInfoModal } from '../common/CommanderInfoModal.js';
 import { CommanderPortrait } from '../portraits/CommanderPortrait.js';
 
 export interface RoomStagingProps {
@@ -38,6 +40,7 @@ export interface RoomStagingProps {
   onAddBot: (teamId?: TeamId) => void;
   onRemoveBot: (botId: string) => void;
   onStartMatch: () => void;
+  onOpenLeaderboard: () => void;
 }
 
 const GAME_MODE_IDS: readonly GameModeId[] = ['classic_1v1', 'team_2v2', 'battle_royale', 'custom'];
@@ -53,10 +56,12 @@ export function RoomStaging({
   onSwitchRole,
   onAddBot,
   onRemoveBot,
-  onStartMatch
+  onStartMatch,
+  onOpenLeaderboard
 }: RoomStagingProps) {
   const { t } = useI18n();
   const [copied, setCopied] = useState(false);
+  const [infoCommanderId, setInfoCommanderId] = useState<CommanderId | null>(null);
 
   const me = room.players.find((p) => p.id === room.viewerId) ?? null;
   const isSpectator = room.viewerRole === 'spectator';
@@ -101,7 +106,7 @@ export function RoomStaging({
               <strong>{player.name}</strong>
               {player.id === room.viewerId && <span className="tag-inline">{t('staging.youTag')}</span>}
               {player.isHost && <span className="tag-inline is-accent">{t('staging.hostTag')}</span>}
-              {player.isBot && <span className="tag-inline is-bot">{t('staging.botTag')}</span>}
+              {player.isBot && <BotBadge />}
             </div>
             {room.modeConfig.allowCommanders && cmdMeta && (
               <div className="slot-commander" style={{ color: cmdMeta.accentColor }}>
@@ -152,6 +157,18 @@ export function RoomStaging({
         </div>
 
         <div className="staging-actions">
+          <button
+            type="button"
+            className="cic-btn cic-btn-secondary cic-btn-sm lb-open-btn"
+            onClick={() => {
+              soundEngine.uiClick();
+              onOpenLeaderboard();
+            }}
+          >
+            <span aria-hidden="true">🏆</span>
+            <span>{t('leaderboard.openBtn')}</span>
+          </button>
+
           {room.modeConfig.allowSpectators && !isHost && (
             <button
               type="button"
@@ -594,12 +611,15 @@ export function RoomStaging({
           <div className="commander-grid">
             {COMMANDER_CATALOG.map((cmd) => {
               const isSelected = me?.commander.commanderId === cmd.id;
+              const cmdName = t(`cmd.${cmd.id}.name` as TranslationKey);
               return (
-                <button
+                <div
                   key={cmd.id}
-                  type="button"
-                  disabled={!me}
-                  className={`commander-card ${isSelected ? 'is-selected' : ''}`}
+                  role="button"
+                  tabIndex={me ? 0 : -1}
+                  aria-disabled={!me}
+                  aria-pressed={isSelected}
+                  className={`commander-card ${isSelected ? 'is-selected' : ''} ${!me ? 'is-disabled' : ''}`}
                   style={{
                     borderTopColor: cmd.accentColor,
                     boxShadow: isSelected ? `0 0 0 1px ${cmd.accentColor}, 0 10px 26px rgba(0,0,0,0.4)` : undefined
@@ -610,7 +630,27 @@ export function RoomStaging({
                       onSelectCommander(cmd.id);
                     }
                   }}
+                  onKeyDown={(e) => {
+                    if (me && (e.key === 'Enter' || e.key === ' ')) {
+                      e.preventDefault();
+                      soundEngine.uiClick();
+                      onSelectCommander(cmd.id);
+                    }
+                  }}
                 >
+                  <button
+                    type="button"
+                    className="commander-info-btn"
+                    title={t('cmdInfo.buttonTitle')}
+                    aria-label={t('cmdInfo.buttonAria', { name: cmdName })}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      soundEngine.uiClick();
+                      setInfoCommanderId(cmd.id);
+                    }}
+                  >
+                    i
+                  </button>
                   <div className="commander-card-top">
                     <CommanderPortrait commanderId={cmd.id} size="md" active={isSelected} />
                     <div className="commander-card-id">
@@ -620,9 +660,7 @@ export function RoomStaging({
                       >
                         {cmd.codename}
                       </span>
-                      <strong className="commander-fullname">
-                        {t(`cmd.${cmd.id}.name` as TranslationKey)}
-                      </strong>
+                      <strong className="commander-fullname">{cmdName}</strong>
                       <div className="commander-cost-row">
                         <span className="tag-inline" style={{ borderColor: cmd.accentColor, color: cmd.accentColor }}>
                           {t('staging.energyBadge', { cost: cmd.activeAbility.energyCost })}
@@ -665,12 +703,17 @@ export function RoomStaging({
                       </>
                     )}
                   </div>
-                </button>
+                </div>
               );
             })}
           </div>
         </section>
       )}
+
+      <CommanderInfoModal
+        commanderId={infoCommanderId}
+        onClose={() => setInfoCommanderId(null)}
+      />
 
       {/* LOBBY TEXT CHAT */}
       <CombatLog

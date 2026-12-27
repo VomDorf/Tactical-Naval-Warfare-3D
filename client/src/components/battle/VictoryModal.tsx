@@ -1,6 +1,7 @@
 import type { SanitizedRoomState } from '@schiffe/shared';
 import { useI18n } from '../../i18n/LanguageContext.js';
 import type { TranslationKey } from '../../i18n/index.js';
+import { BotBadge } from '../common/BotBadge.js';
 
 export interface VictoryModalProps {
   room: SanitizedRoomState;
@@ -53,6 +54,7 @@ export function VictoryModal({
               : isWinner
                 ? t('victory.winHeadline')
                 : t('victory.loseHeadline', { winner: winnerLabel })}
+            {!room.winnerTeamId && winner?.isBot && <BotBadge />}
           </h2>
           <div className="victory-sub">{reasonText}</div>
         </div>
@@ -100,10 +102,13 @@ export function VictoryModal({
               const rowWinner =
                 (room.winnerTeamId && st.teamId === room.winnerTeamId) ||
                 st.playerId === room.winnerId;
+              const isRowBot =
+                st.isBot ?? room.players.find((p) => p.id === st.playerId)?.isBot ?? false;
               return (
                 <tr key={st.playerId} className={rowWinner ? 'is-winner-row' : ''}>
                   <td>
                     <strong>{st.playerName}</strong>
+                    {isRowBot && <BotBadge compact />}
                     {rowWinner && (
                       <span className="tag-inline is-accent">{t('victory.winnerTag')}</span>
                     )}

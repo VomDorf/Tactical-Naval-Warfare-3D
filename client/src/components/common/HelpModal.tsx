@@ -1,0 +1,293 @@
+import { useEffect, useState } from 'react';
+import { COMMANDER_CATALOG } from '@schiffe/shared';
+import { soundEngine } from '../../audio/index.js';
+import { useI18n } from '../../i18n/LanguageContext.js';
+import type { TranslationKey } from '../../i18n/index.js';
+
+export interface HelpModalProps {
+  open: boolean;
+  onClose: () => void;
+}
+
+type HelpTab = 'energy' | 'rules' | 'controls';
+
+export function HelpModal({ open, onClose }: HelpModalProps) {
+  const { t } = useI18n();
+  const [tab, setTab] = useState<HelpTab>('energy');
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, onClose]);
+
+  if (!open) return null;
+
+  return (
+    <div
+      className="cic-modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-label={t('help.title')}
+      onClick={onClose}
+    >
+      <div className="cic-modal-card is-help" onClick={(e) => e.stopPropagation()}>
+        <div className="cic-modal-head">
+          <div>
+            <h2 className="cic-modal-title">{t('help.title')}</h2>
+            <p className="cic-modal-sub">{t('help.subtitle')}</p>
+          </div>
+          <button
+            type="button"
+            className="cic-modal-close-btn"
+            onClick={() => {
+              soundEngine.uiClick();
+              onClose();
+            }}
+            aria-label={t('help.close')}
+          >
+            ×
+          </button>
+        </div>
+
+        <div className="segmented-control cols-3 help-tabs">
+          <button
+            type="button"
+            className={`seg-btn ${tab === 'energy' ? 'is-active' : ''}`}
+            onClick={() => {
+              soundEngine.uiClick();
+              setTab('energy');
+            }}
+          >
+            {t('help.tabEnergy')}
+          </button>
+          <button
+            type="button"
+            className={`seg-btn ${tab === 'rules' ? 'is-active' : ''}`}
+            onClick={() => {
+              soundEngine.uiClick();
+              setTab('rules');
+            }}
+          >
+            {t('help.tabRules')}
+          </button>
+          <button
+            type="button"
+            className={`seg-btn ${tab === 'controls' ? 'is-active' : ''}`}
+            onClick={() => {
+              soundEngine.uiClick();
+              setTab('controls');
+            }}
+          >
+            {t('help.tabControls')}
+          </button>
+        </div>
+
+        <div className="help-body">
+          {tab === 'energy' && (
+            <div className="help-section-stack">
+              <p className="help-lead">{t('help.energy.intro')}</p>
+
+              <div className="help-kv-grid">
+                <div className="help-kv-item">
+                  <span className="help-kv-label">{t('help.energy.startLabel')}</span>
+                  <span className="help-kv-val">{t('help.energy.startValue')}</span>
+                </div>
+                <div className="help-kv-item">
+                  <span className="help-kv-label">{t('help.energy.turnLabel')}</span>
+                  <span className="help-kv-val is-pos">{t('help.energy.turnValue')}</span>
+                </div>
+                <div className="help-kv-item">
+                  <span className="help-kv-label">{t('help.energy.hitLabel')}</span>
+                  <span className="help-kv-val is-pos">{t('help.energy.hitValue')}</span>
+                </div>
+                <div className="help-kv-item">
+                  <span className="help-kv-label">{t('help.energy.missLabel')}</span>
+                  <span className="help-kv-val">{t('help.energy.missValue')}</span>
+                </div>
+                <div className="help-kv-item">
+                  <span className="help-kv-label">{t('help.energy.crateLabel')}</span>
+                  <span className="help-kv-val is-pos">{t('help.energy.crateValue')}</span>
+                </div>
+                <div className="help-kv-item">
+                  <span className="help-kv-label">{t('help.energy.mineLabel')}</span>
+                  <span className="help-kv-val is-neg">{t('help.energy.mineValue')}</span>
+                </div>
+                <div className="help-kv-item">
+                  <span className="help-kv-label">{t('help.energy.capLabel')}</span>
+                  <span className="help-kv-val">{t('help.energy.capValue')}</span>
+                </div>
+              </div>
+
+              <div className="help-subbox">
+                <h3>{t('help.energy.costsTitle')}</h3>
+                <div className="help-cmd-cost-list">
+                  {COMMANDER_CATALOG.map((cmd) => (
+                    <div key={cmd.id} className="help-cmd-cost-row">
+                      <strong style={{ color: cmd.accentColor }}>
+                        {t(`cmd.${cmd.id}.name` as TranslationKey)}
+                      </strong>
+                      <span>{t(`cmd.${cmd.id}.abilityName` as TranslationKey)}</span>
+                      <span className="help-cmd-cost-pills">
+                        <span
+                          className="tag-inline"
+                          style={{ borderColor: cmd.accentColor, color: cmd.accentColor }}
+                        >
+                          {t('staging.energyBadge', { cost: cmd.activeAbility.energyCost })}
+                        </span>
+                        <span className="tag-inline">
+                          {t('staging.cooldownBadge', { turns: cmd.activeAbility.cooldownTurns })}
+                        </span>
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="help-subbox">
+                <h3>{t('help.energy.howTitle')}</h3>
+                <p className="cmd-info-text">{t('help.energy.howSteps')}</p>
+              </div>
+
+              <div className="help-subbox is-tips">
+                <h3>{t('help.energy.tipsTitle')}</h3>
+                <ul className="help-bullet-list">
+                  <li>{t('help.energy.tip1')}</li>
+                  <li>{t('help.energy.tip2')}</li>
+                  <li>{t('help.energy.tip3')}</li>
+                </ul>
+              </div>
+            </div>
+          )}
+
+          {tab === 'rules' && (
+            <div className="help-section-stack">
+              <div className="help-subbox">
+                <h3>{t('help.rules.turnTitle')}</h3>
+                <ul className="help-bullet-list">
+                  <li>
+                    <strong>{t('help.rules.streakTitle')}:</strong> {t('help.rules.streakDesc')}
+                  </li>
+                  <li>
+                    <strong>{t('help.rules.altTitle')}:</strong> {t('help.rules.altDesc')}
+                  </li>
+                  <li>
+                    <strong>{t('help.rules.salvoTitle')}:</strong> {t('help.rules.salvoDesc')}
+                  </li>
+                </ul>
+              </div>
+
+              <div className="help-subbox">
+                <h3>{t('help.rules.modesTitle')}</h3>
+                <ul className="help-bullet-list">
+                  <li>{t('help.rules.mode1v1')}</li>
+                  <li>{t('help.rules.mode2v2')}</li>
+                  <li>{t('help.rules.modeBr')}</li>
+                </ul>
+              </div>
+
+              <div className="help-subbox">
+                <h3>{t('help.rules.colorsTitle')}</h3>
+                <ul className="help-color-list">
+                  <li>
+                    <span className="help-swatch is-hit" />
+                    <span>{t('help.rules.colorHit')}</span>
+                  </li>
+                  <li>
+                    <span className="help-swatch is-sunk" />
+                    <span>{t('help.rules.colorSunk')}</span>
+                  </li>
+                  <li>
+                    <span className="help-swatch is-miss" />
+                    <span>{t('help.rules.colorMiss')}</span>
+                  </li>
+                  <li>
+                    <span className="help-swatch is-shield" />
+                    <span>{t('help.rules.colorShield')}</span>
+                  </li>
+                  <li>
+                    <span className="help-swatch is-repaired" />
+                    <span>{t('help.rules.colorRepaired')}</span>
+                  </li>
+                  <li>
+                    <span className="help-swatch is-mine" />
+                    <span>{t('help.rules.colorMine')}</span>
+                  </li>
+                  <li>
+                    <span className="help-swatch is-crate" />
+                    <span>{t('help.rules.colorCrate')}</span>
+                  </li>
+                </ul>
+              </div>
+            </div>
+          )}
+
+          {tab === 'controls' && (
+            <div className="help-section-stack">
+              <div className="help-subbox">
+                <h3>{t('help.controls.title')}</h3>
+                <table className="help-controls-table">
+                  <thead>
+                    <tr>
+                      <th>{t('help.controls.colAction')}</th>
+                      <th>{t('help.controls.colInput')}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td>{t('help.controls.rotate')}</td>
+                      <td>
+                        <kbd className="help-kbd">{t('help.controls.rotateKey')}</kbd>
+                      </td>
+                    </tr>
+                    <tr>
+                      <td>{t('help.controls.peek')}</td>
+                      <td>
+                        <kbd className="help-kbd">{t('help.controls.peekKey')}</kbd>
+                      </td>
+                    </tr>
+                    <tr>
+                      <td>{t('help.controls.fire')}</td>
+                      <td>
+                        <kbd className="help-kbd">{t('help.controls.fireKey')}</kbd>
+                      </td>
+                    </tr>
+                    <tr>
+                      <td>{t('help.controls.cameraPan')}</td>
+                      <td>
+                        <kbd className="help-kbd">{t('help.controls.cameraPanKey')}</kbd>
+                      </td>
+                    </tr>
+                    <tr>
+                      <td>{t('help.controls.cameraZoom')}</td>
+                      <td>
+                        <kbd className="help-kbd">{t('help.controls.cameraZoomKey')}</kbd>
+                      </td>
+                    </tr>
+                    <tr>
+                      <td>{t('help.controls.ability')}</td>
+                      <td>
+                        <kbd className="help-kbd">{t('help.controls.abilityKey')}</kbd>
+                      </td>
+                    </tr>
+                    <tr>
+                      <td>{t('help.controls.ping')}</td>
+                      <td>
+                        <kbd className="help-kbd">{t('help.controls.pingKey')}</kbd>
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

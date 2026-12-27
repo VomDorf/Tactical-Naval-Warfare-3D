@@ -2,7 +2,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express, { type Express, type Request, type Response } from 'express';
+import type { LeaderboardFilter } from '@schiffe/shared';
 import type { ServerConfig } from '../config.js';
+import type { LeaderboardStore } from '../persistence/LeaderboardStore.js';
 import type { RoomManager } from '../rooms/RoomManager.js';
 
 function resolveDefaultClientDist(): string {
@@ -20,11 +22,17 @@ function injectRuntimeConfig(rawHtml: string, basePath: string): string {
   return `${scriptTag}${rawHtml}`;
 }
 
-export function createExpressApp(config: ServerConfig, roomManager: RoomManager): Express {
+export function createExpressApp(
+  config: ServerConfig,
+  roomManager: RoomManager,
+  leaderboard?: LeaderboardStore
+): Express {
   const app = express();
   app.set('trust proxy', 1);
   app.disable('x-powered-by');
   app.use(express.json({ limit: '64kb' }));
+
+  const effectiveLeaderboard = leaderboard ?? roomManager.leaderboard;
 
   const healthHandler = (_req: Request, res: Response): void => {
     res.status(200).json({
@@ -35,10 +43,37 @@ export function createExpressApp(config: ServerConfig, roomManager: RoomManager)
     });
   };
 
-  // Always expose /health at root for internal Docker healthcheck
+  const leaderboardHandler = (req: Request, res: Response): void => {
+    const rawFilter = typeof req.query.filter === 'string' ? req.query.filter : 'all';
+    const filter: LeaderboardFilter = rawFilter === 'pvp' ? 'pvp' : 'all';
+    const selfPlayerId =
+      typeof req.query.playerId === 'string' && req.query.playerId.trim().length > 0
+        ? req.query.playerId.trim().slice(0, 128)
+        : undefined;
+    const rawLimit = typeof req.query.limit === 'string' ? Number.parseInt(req.query.limit, 10) : 50;
+    const limit = Number.isFinite(rawLimit) && rawLimit > 0 ? Math.min(100, rawLimit) : 50;
+
+    res.setHeader('Cache-Control', 'no-store');
+    if (!effectiveLeaderboard) {
+      res.status(200).json({
+        filter,
+        totalPlayers: 0,
+        entries: [],
+        selfEntry: null,
+        updatedAt: Date.now()
+      });
+      return;
+    }
+
+    res.status(200).json(effectiveLeaderboard.getLeaderboard(filter, selfPlayerId, limit));
+  };
+
+  // Always expose /health and /api/leaderboard at root (and under basePath when set)
   app.get('/health', healthHandler);
+  app.get('/api/leaderboard', leaderboardHandler);
   if (config.basePath !== '/') {
     app.get(`${config.basePath}/health`, healthHandler);
+    app.get(`${config.basePath}/api/leaderboard`, leaderboardHandler);
   }
 
   const clientDistDir = config.clientDistPath ?? resolveDefaultClientDist();

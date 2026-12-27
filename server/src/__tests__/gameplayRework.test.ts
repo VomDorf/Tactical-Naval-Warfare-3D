@@ -329,6 +329,7 @@ describe('3. 2v2 Pairing State Machine (1v1 Duels -> 2v1 Flank Attack -> Victory
         playerName: 'A1',
         visibility: 'private',
         modeId: 'team_2v2',
+        turnRule: 'alternating',
         islandRatio: 0,
         ...commanderModeToFlags('abilities_only')
       }

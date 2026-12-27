@@ -274,6 +274,7 @@ export type VictoryReason =
 export interface PlayerMatchStatsDto {
   playerId: string;
   playerName: string;
+  isBot?: boolean;
   teamId: TeamId | null;
   shotsFired: number;
   hits: number;
