@@ -2,8 +2,9 @@
 
 # Tactical Naval Warfare 3D
 
-**Real-time multiplayer 3D naval strategy game built with Three.js, React, and Socket.IO — ready to self-host in seconds via Docker.**
+**Real-time multiplayer 3D naval strategy with hard-surface warship fleets, North Atlantic ocean shaders, and spatial marine audio — built with Three.js, React & Socket.IO, ready to self-host via Docker in seconds.**
 
+[![Release](https://img.shields.io/badge/Release-v1.3.0-0ea5e9?logo=github&logoColor=white)](https://github.com/VomDorf/Tactical-Naval-Warfare-3D/releases/tag/v1.3.0)
 [![CI](https://github.com/VomDorf/Tactical-Naval-Warfare-3D/actions/workflows/ci.yml/badge.svg)](https://github.com/VomDorf/Tactical-Naval-Warfare-3D/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Node.js](https://img.shields.io/badge/Node.js-20%2B-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
@@ -19,16 +20,22 @@
 
 ---
 
-## Features
+## Highlights & Features
 
-- **Real-Time 3D Ocean & Combat VFX** — Custom Three.js water shader with dynamic waves, foam, procedural islands, 3D warship models, projectile arcs, explosions, and cinematic *"Through the Clouds"* turn transitions.
-- **Multiple Game Modes** — Classic **1v1**, **2v2 Team Duels** (with flank-attack unlock), **Battle Royale** (3–6 players on a shared shrinking-storm arena with supply crates & sea mines), and **Custom** rulesets.
-- **5 Playable Commanders** — *Ironclad*, *Valkyrie*, *Kraken*, *Mirage*, and *Aegis*, each with passive traits, active tactical abilities (Emergency Repair, 3×3 Sonar Sweep, Cross Salvo, Evasive Maneuver, Sea Mines), and optional asymmetric 2D ship shapes.
-- **4 Synchronized Arena Themes** — *Classic Ocean*, *Caribbean Atoll*, *Arctic Sea*, and *Sunset Fleet*, dynamically adapting skyboxes, water shaders, lighting, islands, and cloud transitions for all players.
+### 3D Naval Engine & Audio (`v1.3.0` Overhaul)
+- **Next-Gen 3D Ocean & 360° Storm Skybox** — Custom Three.js water shader with 3 drifting capillary-wave normal-map layers, crisp wave-facet sun glints, restrained Fresnel reflections, shallow island caustics, tight shoreline surf rings, and an equirectangular storm skybox blended across all 4 arena themes.
+- **Hard-Surface 3D Warship Fleet** — Draco-compressed `.glb` warships (`CVN`, `BB`, `CG`, `SSN`, `DDG`) rendered with shared PBR steel maps, delicate twin V-Kelvin stern wake trails, orientation-aware wave-slope bobbing, fractured 3D sinking animations, and seamless procedural PBR fallback.
+- **44.1 kHz Marine Sound Design** — Multi-variant `.ogg` naval combat SFX (cannons, steel impacts, splashes, sinking hulls, sonar pings) with non-repeating random selection and ±4% pitch variation, a calm ocean swell loop, and rare stereo-panned maritime one-shots (seagulls, hull creaks, distant sonar, water lapping) — backed by procedural Web Audio synthesis fallback.
+- **Cinematic *"Through the Clouds"* Turn Transitions** — Smooth 4-phase 3D camera ascent, living cloud-deck board swap with turn typography, and radial descent synced to combat events.
+
+### Gameplay & Multiplayer
+- **4 Game Modes** — Classic **1v1**, **2v2 Team Duels** (with flank-attack unlock), **Battle Royale** (3–6 players on a shared shrinking-storm arena with procedural islands, supply crates & sea mines), and **Custom** rulesets.
+- **5 Playable Commanders** — *Ironclad*, *Valkyrie*, *Kraken*, *Mirage*, and *Aegis*, each featuring unique passive traits, active tactical abilities (*Emergency Repair*, *3×3 Sonar Sweep*, *Cross Salvo*, *Evasive Maneuver*, *Hidden Sea Mine*), and optional asymmetric 2D ship shapes.
+- **4 Synchronized Arena Themes** — *Classic Ocean*, *Caribbean Atoll*, *Arctic Sea*, and *Sunset Fleet*, dynamically adapting skyboxes, water palettes, lighting, and clouds for every player in the room.
 - **Smart Hunt-and-Target AI Bots** — Play solo or fill open 2v2 / Battle Royale slots with AI opponents that use commander abilities and human-paced turn timing.
-- **Spectators, Reconnect & Team Comms** — Fog-of-war-safe spectator mode, seamless session reconnection, tactical map pings, and team/all room chat.
-- **Single-Port Docker Deployment** — Runs on one port (`4112`, bound to `127.0.0.1`) with built-in healthcheck, subpath support (`BASE_PATH`), and zero external database requirements.
-- **Bilingual UI (English & German, auto-detected)** — Automatically detects browser language with a live `DE | EN` toggle in the header and full localization of lobby, commanders, combat HUD, and server feedback.
+- **Private Lobbies, Invite Links & Leaderboard** — Password-protected rooms with one-click invite links, fog-of-war-safe spectator mode, seamless session reconnect, tactical map pings, room/team chat, and a persistent accountless leaderboard.
+- **Bilingual UI (EN & DE)** — Auto-detected browser language with a live `DE | EN` toggle in the header.
+- **Single-Port Docker Deployment** — Runs on one port (`4112`) with built-in `/health` check, subpath support (`BASE_PATH`), and zero external database requirements.
 
 ---
 
@@ -44,7 +51,7 @@
 
 Prerequisites: **Docker** and **Docker Compose** (`docker compose version`).
 
-The fastest way to run **Tactical Naval Warfare 3D** is with the prebuilt image from GitHub Container Registry (`ghcr.io`):
+Run **Tactical Naval Warfare 3D** immediately with the prebuilt image from GitHub Container Registry (`ghcr.io`):
 
 ```yaml
 # docker-compose.yml
@@ -165,7 +172,7 @@ npm test
 npm run build
 ```
 
-Run backend (`4112`) and Vite frontend (`5173` with automatic proxy to `4112`) in two terminals:
+Run the backend (`4112`) and Vite frontend (`5173`, proxying `/socket.io` and `/health` automatically to `4112`) in two terminals:
 
 ```bash
 npm run dev:server
@@ -180,11 +187,11 @@ Monorepo managed with npm workspaces:
 
 - **`shared/` (`@schiffe/shared`)** — Shared TypeScript protocol types, Socket.IO event contracts, commander/fleet definitions, and placement validation.
 - **`server/` (`@schiffe/server`)** — Express + Socket.IO authoritative game server, fog-of-war state sanitizer, mode strategies (`Classic1v1`, `Team2v2`, `BattleRoyale`, `Custom`), Hunt-and-Target AI bot, and Vitest test suite.
-- **`client/` (`@schiffe/client`)** — React 18 + Vite frontend, Three.js WebGL 3D board & water shader renderer, procedural cloud transition overlay, and hybrid sample/Web-Audio sound engine.
+- **`client/` (`@schiffe/client`)** — React 18 + Vite frontend, Three.js WebGL 3D board & capillary-wave water shader renderer, Draco hard-surface `.glb` warship loader, procedural cloud transition overlay, and hybrid 44.1 kHz `.ogg` / Web Audio sound engine.
 
 ---
 
-## License & Credits
+## Changelog & License
 
-Licensed under the [MIT License](LICENSE).  
-See [`CREDITS.md`](CREDITS.md) for asset attributions and [`CONTRIBUTING.md`](CONTRIBUTING.md) for contribution guidelines.
+See [`CHANGELOG.md`](CHANGELOG.md) for the full release history.  
+Licensed under the [MIT License](LICENSE) — see [`CREDITS.md`](CREDITS.md) for asset attributions and [`CONTRIBUTING.md`](CONTRIBUTING.md) for contribution guidelines.

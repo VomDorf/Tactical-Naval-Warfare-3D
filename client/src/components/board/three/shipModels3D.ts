@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import {
   normalizeRotation,
   type Orientation,
@@ -46,6 +47,7 @@ export interface ShipInstance3D {
   sinkAnimElapsed: number;
   sinkAnimWasAfloat: boolean;
   isFlagship: boolean;
+  usedGlb: boolean;
   worldX: number;
   worldZ: number;
   orientation: Orientation;
@@ -60,6 +62,26 @@ const shipGlbOverrides = new Map<string, string>();
 const glbTemplateCache = new Map<string, THREE.Group>();
 const glbPending = new Map<string, Promise<THREE.Group | null>>();
 let sharedGltfLoader: GLTFLoader | null = null;
+let sharedDracoLoader: DRACOLoader | null = null;
+let glbCacheVersion = 0;
+
+export function getShipModelCacheVersion(): number {
+  return glbCacheVersion;
+}
+
+export function hasShipGlbLoaded(shipClass: string): boolean {
+  return glbTemplateCache.has(shipClass.toUpperCase());
+}
+
+function getOrCreateGltfLoader(): GLTFLoader {
+  if (!sharedGltfLoader) {
+    sharedGltfLoader = new GLTFLoader();
+    sharedDracoLoader = new DRACOLoader();
+    sharedDracoLoader.setDecoderPath(resolveAssetUrl('assets/draco/'));
+    sharedGltfLoader.setDRACOLoader(sharedDracoLoader);
+  }
+  return sharedGltfLoader;
+}
 
 /**
  * Register an optional `.glb` / `.gltf` URL for a given ship class
@@ -68,13 +90,11 @@ let sharedGltfLoader: GLTFLoader | null = null;
  * PBR warship builder if unavailable.
  */
 export function registerShipModelOverride(shipClass: string, url: string): void {
-  shipGlbOverrides.set(shipClass.toUpperCase(), url);
   const key = shipClass.toUpperCase();
+  shipGlbOverrides.set(key, url);
   if (!glbTemplateCache.has(key) && !glbPending.has(key)) {
-    if (!sharedGltfLoader) {
-      sharedGltfLoader = new GLTFLoader();
-    }
-    const promise = sharedGltfLoader
+    const loader = getOrCreateGltfLoader();
+    const promise = loader
       .loadAsync(url)
       .then((gltf) => {
         gltf.scene.traverse((obj) => {
@@ -84,6 +104,7 @@ export function registerShipModelOverride(shipClass: string, url: string): void 
           }
         });
         glbTemplateCache.set(key, gltf.scene);
+        glbCacheVersion += 1;
         return gltf.scene;
       })
       .catch(() => null);
@@ -95,28 +116,29 @@ export function clearShipModelOverrides(): void {
   shipGlbOverrides.clear();
   glbTemplateCache.clear();
   glbPending.clear();
+  glbCacheVersion += 1;
 }
 
 let defaultModelsProbed = false;
 
+const SHIP_MODEL_ASSET_VERSION = 'hs3';
+
 /**
- * Optionally probes `client/public/models/{cvn,bb,cg,ssn,ddg}.glb` once at startup.
- * If a real `.glb` file exists, registers it via GLTFLoader; otherwise silently keeps
- * the upgraded procedural PBR warships.
+ * Probes `client/public/assets/models/ships/{cvn,bb,cg,ssn,ddg}.glb` once at startup.
+ * Loads hard-surface `.glb` warships via GLTFLoader + DRACOLoader; silently keeps
+ * the procedural PBR warships as fallback if any model is unavailable.
  */
 export function preloadDefaultShipModels(): void {
   if (defaultModelsProbed || typeof window === 'undefined' || typeof fetch !== 'function') return;
   defaultModelsProbed = true;
 
-  const base =
-    ((import.meta as unknown as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? '/');
-  const prefix = base.endsWith('/') ? base : `${base}/`;
   const classes = ['CVN', 'BB', 'CG', 'SSN', 'DDG'] as const;
-
   for (const cls of classes) {
     if (shipGlbOverrides.has(cls)) continue;
-    const url = `${prefix}models/${cls.toLowerCase()}.glb`;
-    void fetch(url, { method: 'HEAD' })
+    const url = resolveAssetUrl(
+      `assets/models/ships/${cls.toLowerCase()}.glb?v=${SHIP_MODEL_ASSET_VERSION}`
+    );
+    void fetch(url, { method: 'HEAD', cache: 'no-cache' })
       .then((res) => {
         const ct = res.headers.get('content-type') ?? '';
         if (res.ok && !ct.includes('text/html')) {
@@ -592,6 +614,14 @@ function buildBrokenLinearShip(
 
   // Slice every mesh of the original ship cleanly at x = 0 into bow (+X) and stern (-X)
   for (const { mesh, matrix } of collectedMeshes) {
+    // Clipped BufferGeometry omits vertex colors; disable vertexColors on cloned sunk materials so halves never render black
+    const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    for (const m of mats) {
+      if (m instanceof THREE.MeshStandardMaterial && m.vertexColors) {
+        m.vertexColors = false;
+        m.needsUpdate = true;
+      }
+    }
     const bowGeo = clipGeometryAtLocalX(mesh.geometry, matrix, 0, true);
     if (bowGeo) {
       const bowMesh = new THREE.Mesh(bowGeo, mesh.material);
@@ -609,7 +639,9 @@ function buildBrokenLinearShip(
   }
 
   for (const { mesh } of collectedMeshes) {
-    mesh.geometry.dispose();
+    if (!mesh.userData.sharedGlbGeometry) {
+      mesh.geometry.dispose();
+    }
   }
 
   // Dark charred bulkhead fracture caps at the inner break faces so neither half looks hollow
@@ -1209,32 +1241,210 @@ interface ShipPalette {
   extraDisposables: Array<{ dispose: () => void }>;
 }
 
+interface SteelPbrMaps {
+  albedo: THREE.Texture;
+  normal: THREE.Texture;
+  roughness: THREE.Texture;
+}
+
+let cachedSteelPbrMaps: SteelPbrMaps | null = null;
+
+function resolveAssetUrl(relativePath: string): string {
+  try {
+    const base =
+      (import.meta as unknown as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? '/';
+    const normalizedBase = base.endsWith('/') ? base : `${base}/`;
+    return `${normalizedBase}${relativePath}`;
+  } catch {
+    return `/${relativePath}`;
+  }
+}
+
+export function getSharedSteelPbrMaps(): SteelPbrMaps | null {
+  if (typeof window === 'undefined') return null;
+  if (cachedSteelPbrMaps) return cachedSteelPbrMaps;
+
+  const loader = new THREE.TextureLoader();
+  const configure = (tex: THREE.Texture, isColor: boolean): THREE.Texture => {
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(2, 2);
+    tex.anisotropy = 4;
+    if (isColor) {
+      tex.colorSpace = THREE.SRGBColorSpace;
+    }
+    return tex;
+  };
+
+  cachedSteelPbrMaps = {
+    albedo: configure(loader.load(resolveAssetUrl('assets/textures/steel_albedo.webp')), true),
+    normal: configure(loader.load(resolveAssetUrl('assets/textures/steel_normal.webp')), false),
+    roughness: configure(loader.load(resolveAssetUrl('assets/textures/steel_roughness.webp')), false)
+  };
+  return cachedSteelPbrMaps;
+}
+
+let cachedWakeTrailTex: THREE.CanvasTexture | null = null;
+let cachedHullFoamTex: THREE.CanvasTexture | null = null;
+
+/**
+ * Generates a very fine, narrow, semi-transparent stern wake trail with delicate
+ * twin Kelvin lines and soft fading propeller wash (no chunky white foam blobs).
+ */
+function getSharedWakeTrailTexture(): THREE.CanvasTexture | null {
+  if (typeof document === 'undefined') return null;
+  if (cachedWakeTrailTex) return cachedWakeTrailTex;
+
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d')!;
+  ctx.clearRect(0, 0, 256, 128);
+
+  // Subtle narrow center propeller wash ribbon fading smoothly astern (x=256 -> x=16)
+  const centerGrad = ctx.createLinearGradient(254, 64, 24, 64);
+  centerGrad.addColorStop(0, 'rgba(220, 238, 248, 0.24)');
+  centerGrad.addColorStop(0.35, 'rgba(205, 228, 240, 0.11)');
+  centerGrad.addColorStop(1, 'rgba(205, 228, 240, 0)');
+  ctx.strokeStyle = centerGrad;
+  ctx.lineWidth = 4;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(254, 64);
+  ctx.lineTo(30, 64);
+  ctx.stroke();
+
+  // Delicate, narrow twin V-kelvin wake lines
+  for (const dir of [-1, 1]) {
+    const outerGrad = ctx.createLinearGradient(254, 64 + dir * 6, 18, 64 + dir * 32);
+    outerGrad.addColorStop(0, 'rgba(232, 245, 252, 0.34)');
+    outerGrad.addColorStop(0.45, 'rgba(216, 236, 246, 0.14)');
+    outerGrad.addColorStop(1, 'rgba(216, 236, 246, 0)');
+    ctx.strokeStyle = outerGrad;
+    ctx.lineWidth = 2.4;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(254, 64 + dir * 7);
+    ctx.quadraticCurveTo(150, 64 + dir * 16, 20, 64 + dir * 31);
+    ctx.stroke();
+
+    const innerGrad = ctx.createLinearGradient(254, 64 + dir * 4, 48, 64 + dir * 18);
+    innerGrad.addColorStop(0, 'rgba(224, 240, 249, 0.20)');
+    innerGrad.addColorStop(0.5, 'rgba(210, 232, 244, 0.07)');
+    innerGrad.addColorStop(1, 'rgba(210, 232, 244, 0)');
+    ctx.strokeStyle = innerGrad;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(254, 64 + dir * 4);
+    ctx.quadraticCurveTo(165, 64 + dir * 10, 50, 64 + dir * 18);
+    ctx.stroke();
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  cachedWakeTrailTex = tex;
+  return tex;
+}
+
+/**
+ * Generates a razor-fine, soft, semi-transparent waterline bow-wave and hull-edge
+ * hairline (replaces chunky blurry foam blobs around ships).
+ */
+function getSharedHullFoamTexture(): THREE.CanvasTexture | null {
+  if (typeof document === 'undefined') return null;
+  if (cachedHullFoamTex) return cachedHullFoamTex;
+
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d')!;
+  ctx.clearRect(0, 0, 256, 128);
+
+  // Subtle narrow waterline contact lines along port & starboard flanks converging at +X bow
+  for (const dir of [-1, 1]) {
+    const flankGrad = ctx.createLinearGradient(244, 64, 18, 64);
+    flankGrad.addColorStop(0, 'rgba(235, 246, 252, 0.42)');
+    flankGrad.addColorStop(0.22, 'rgba(220, 238, 248, 0.22)');
+    flankGrad.addColorStop(0.75, 'rgba(210, 232, 244, 0.12)');
+    flankGrad.addColorStop(1, 'rgba(210, 232, 244, 0)');
+
+    ctx.strokeStyle = flankGrad;
+    ctx.lineWidth = 2.6;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(244, 64);
+    ctx.quadraticCurveTo(192, 64 + dir * 24, 128, 64 + dir * 27);
+    ctx.quadraticCurveTo(64, 64 + dir * 26, 22, 64 + dir * 20);
+    ctx.stroke();
+
+    // Very faint outer bow-wave ripple line
+    const bowGrad = ctx.createLinearGradient(246, 64, 120, 64 + dir * 44);
+    bowGrad.addColorStop(0, 'rgba(235, 246, 252, 0.26)');
+    bowGrad.addColorStop(0.5, 'rgba(218, 236, 246, 0.10)');
+    bowGrad.addColorStop(1, 'rgba(218, 236, 246, 0)');
+    ctx.strokeStyle = bowGrad;
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(246, 64);
+    ctx.quadraticCurveTo(196, 64 + dir * 28, 122, 64 + dir * 43);
+    ctx.stroke();
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  cachedHullFoamTex = tex;
+  return tex;
+}
+
 function createShipPalette(isSunk: boolean): ShipPalette {
-  const hullColor = isSunk ? 0x1e232a : 0x455568;
-  const superColor = isSunk ? 0x262c34 : 0x90a3b7;
-  const darkColor = isSunk ? 0x13171d : 0x232f3d;
-  const subColor = isSunk ? 0x14181e : 0x202b36;
+  const hullColor = isSunk ? 0x222830 : 0x6e7985;
+  const superColor = isSunk ? 0x2b313a : 0x7d8894;
+  const darkColor = isSunk ? 0x181c22 : 0x4e565e;
+  const subColor = isSunk ? 0x181d24 : 0x3b434c;
+  const steelMaps = getSharedSteelPbrMaps();
+  const normalScale = new THREE.Vector2(0.32, 0.32);
 
   return {
     hull: new THREE.MeshStandardMaterial({
       color: hullColor,
-      roughness: isSunk ? 0.92 : 0.34,
-      metalness: isSunk ? 0.18 : 0.68
+      map: steelMaps?.albedo ?? null,
+      normalMap: steelMaps?.normal ?? null,
+      normalScale,
+      roughnessMap: steelMaps?.roughness ?? null,
+      roughness: isSunk ? 0.94 : 0.82,
+      metalness: isSunk ? 0.10 : 0.18,
+      envMapIntensity: 0.45
     }),
     superstructure: new THREE.MeshStandardMaterial({
       color: superColor,
-      roughness: isSunk ? 0.9 : 0.36,
-      metalness: isSunk ? 0.16 : 0.56
+      map: steelMaps?.albedo ?? null,
+      normalMap: steelMaps?.normal ?? null,
+      normalScale: new THREE.Vector2(0.24, 0.24),
+      roughnessMap: steelMaps?.roughness ?? null,
+      roughness: isSunk ? 0.92 : 0.80,
+      metalness: isSunk ? 0.10 : 0.16,
+      envMapIntensity: 0.45
     }),
     darkSteel: new THREE.MeshStandardMaterial({
       color: darkColor,
-      roughness: isSunk ? 0.9 : 0.44,
-      metalness: isSunk ? 0.2 : 0.74
+      normalMap: steelMaps?.normal ?? null,
+      normalScale: new THREE.Vector2(0.26, 0.26),
+      roughnessMap: steelMaps?.roughness ?? null,
+      roughness: isSunk ? 0.92 : 0.85,
+      metalness: isSunk ? 0.12 : 0.22,
+      envMapIntensity: 0.42
     }),
     subHull: new THREE.MeshStandardMaterial({
       color: subColor,
-      roughness: isSunk ? 0.9 : 0.48,
-      metalness: isSunk ? 0.18 : 0.55
+      map: steelMaps?.albedo ?? null,
+      normalMap: steelMaps?.normal ?? null,
+      normalScale: new THREE.Vector2(0.25, 0.25),
+      roughnessMap: steelMaps?.roughness ?? null,
+      roughness: isSunk ? 0.94 : 0.84,
+      metalness: isSunk ? 0.10 : 0.18,
+      envMapIntensity: 0.42
     }),
     waterline: new THREE.MeshStandardMaterial({
       color: isSunk ? 0x2b1718 : 0x922323,
@@ -1325,6 +1535,8 @@ export function createShipInstance3D(
   const worldX = centerGridX - boardWidth * 0.5;
   const worldZ = centerGridY - boardHeight * 0.5;
 
+  const glbClonedMaterials: THREE.MeshStandardMaterial[] = [];
+  let usedGlb = false;
   let modelGroup: THREE.Group;
   if (isNonLinear2D) {
     // Cohesive, connected 3D multi-hull naval vessel for 2D commander shapes
@@ -1548,15 +1760,41 @@ export function createShipInstance3D(
       }
     }
   } else if (glbTemplate) {
+    usedGlb = true;
     modelGroup = glbTemplate.clone(true);
-    // Normalize GLB length to match ship.length
-    const box = new THREE.Box3().setFromObject(modelGroup);
-    const size = new THREE.Vector3();
-    box.getSize(size);
-    const maxAxis = Math.max(size.x, size.z, 0.001);
-    const targetLen = ship.length * 0.92;
-    const scale = targetLen / maxAxis;
-    modelGroup.scale.setScalar(scale);
+    modelGroup.position.set(0, 0, 0);
+    modelGroup.rotation.set(0, 0, 0);
+    modelGroup.scale.set(1, 1, 1);
+    // Clone materials per instance so hit-flash / sunk charring never mutates the cached template
+    modelGroup.traverse((obj) => {
+      const mesh = obj as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      mesh.userData.sharedGlbGeometry = true;
+      const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      const cloned = mats.map((m) => {
+        const c = m.clone();
+        if (c instanceof THREE.MeshStandardMaterial) {
+          const isBridgeGlass =
+            c.name.toLowerCase().includes('glass') || c.name.toLowerCase().includes('window');
+          if (!isBridgeGlass) {
+            c.roughness = Math.max(c.roughness, 0.80);
+            c.metalness = Math.min(c.metalness, 0.20);
+          }
+          c.envMapIntensity = 0.32;
+          if (isSunk) {
+            c.color.multiplyScalar(0.38);
+            c.roughness = 0.94;
+            c.metalness = 0.10;
+          }
+          glbClonedMaterials.push(c);
+        }
+        palette.extraDisposables.push(c);
+        return c;
+      });
+      mesh.material = Array.isArray(mesh.material) ? cloned : cloned[0]!;
+    });
   } else if (shipClass === 'CVN') {
     modelGroup = buildCarrier(halfL, palette, turrets, radars);
   } else if (shipClass === 'BB') {
@@ -1569,9 +1807,11 @@ export function createShipInstance3D(
     modelGroup = buildCruiser(halfL, palette, turrets, radars);
   }
 
+  // Strictly guarantee only a single modelGroup ever sits inside bobGroup
+  bobGroup.clear();
   bobGroup.add(modelGroup);
 
-  // Subtle metallic deck railing strips on linear surface warships
+  // Subtle metallic deck railing strips on linear procedural fallback surface warships
   if (!isNonLinear2D && !glbTemplate && shipClass !== 'SSN') {
     const railLen = halfL * 1.48;
     const railZ = shipClass === 'CVN' ? 0.34 : 0.25;
@@ -1584,12 +1824,14 @@ export function createShipInstance3D(
     }
   }
 
-  // Strict exact-fit bounding-box normalization for linear ships:
-  // Guarantees every ship (afloat & sunk) spans exactly `spanLength * 0.92` in length
-  // and stays within `spanWidth * 0.82` in beam — never overflowing into neighbor cells!
+  // Strict exact-fit bounding-box & waterline normalization for linear ships:
+  // Keel always down, deck always Y+, bow always +X, centered on cells & anchored at Y=0.
   if (!isNonLinear2D) {
     const spanLength = Math.max(spanX, spanY, 1);
     const spanWidth = Math.max(Math.min(spanX, spanY), 1);
+    modelGroup.position.set(0, 0, 0);
+    modelGroup.rotation.set(0, 0, 0);
+    modelGroup.scale.set(1, 1, 1);
     modelGroup.updateMatrixWorld(true);
     const bbox = new THREE.Box3().setFromObject(modelGroup);
     const bSize = new THREE.Vector3();
@@ -1599,17 +1841,18 @@ export function createShipInstance3D(
 
     if (bSize.x > 0.001 && bSize.z > 0.001) {
       const targetLen = spanLength * 0.92;
-      const maxBeam = spanWidth * 0.82;
+      const maxBeam = spanWidth * 0.80;
       const scaleX = targetLen / bSize.x;
       const scaleZ = Math.min(scaleX, maxBeam / bSize.z);
-      const scaleY = Math.min(1.12, Math.max(0.75, (scaleX + scaleZ) * 0.5));
+      const scaleY = Math.min(1.08, Math.max(0.82, (scaleX + scaleZ) * 0.5));
       modelGroup.scale.set(scaleX, scaleY, scaleZ);
-      modelGroup.position.set(-bCenter.x * scaleX, 0, -bCenter.z * scaleZ);
+      const yOffset = bbox.min.y > 0.02 ? -(bbox.min.y * scaleY + 0.06) : 0;
+      modelGroup.position.set(-bCenter.x * scaleX, yOffset, -bCenter.z * scaleZ);
     }
 
     // When sunk, split the exact original 3D ship cleanly down the middle into 2 tilted halves!
     if (isSunk && spanLength >= 2) {
-      bobGroup.remove(modelGroup);
+      bobGroup.clear();
       const { brokenGroup, smokePuffs, brokenRig: rig } = buildBrokenLinearShip(
         modelGroup,
         spanLength,
@@ -1625,46 +1868,52 @@ export function createShipInstance3D(
     }
   }
 
-  // Permanent white foam bow-wave & hull-wake collar around afloat ships,
-  // or subtle dark wreck contour/foam collar around sunk ships (no flames!)
+  // Fine, narrow, semi-transparent waterline wake lines & soft stern trail (no foam blobs)
   let wakeGroup: THREE.Group | null = null;
   if (!isSunk) {
     wakeGroup = new THREE.Group();
-    const wakeMat = new THREE.MeshBasicMaterial({
-      color: 0xebf8ff,
-      transparent: true,
-      opacity: 0.44,
-      side: THREE.DoubleSide,
-      depthWrite: false
-    });
-    palette.extraDisposables.push(wakeMat);
+    const hullFoamTex = getSharedHullFoamTexture();
+    const wakeTrailTex = getSharedWakeTrailTexture();
 
-    const wakeHalfX = isNonLinear2D ? spanX * 0.48 : Math.max(spanX, spanY) * 0.48;
-    const wakeHalfZ = isNonLinear2D ? spanY * 0.48 : 0.42;
+    const wakeHalfX = isNonLinear2D ? spanX * 0.46 : Math.max(spanX, spanY) * 0.46;
+    const wakeHalfZ = isNonLinear2D ? spanY * 0.44 : 0.34;
 
-    // Oval waterline foam collar hugging the hull
-    const collarGeo = new THREE.RingGeometry(0.84, 1.02, 28);
-    collarGeo.rotateX(-Math.PI / 2);
-    const collar = new THREE.Mesh(collarGeo, wakeMat);
-    collar.scale.set(wakeHalfX, 1, wakeHalfZ);
-    collar.position.y = 0.025;
-    wakeGroup.add(collar);
+    if (hullFoamTex) {
+      const hullFoamMat = new THREE.MeshBasicMaterial({
+        map: hullFoamTex,
+        transparent: true,
+        opacity: 0.44,
+        depthWrite: false
+      });
+      palette.extraDisposables.push(hullFoamMat);
 
-    // Crisp V-shaped bow wave & stern foam trail for linear ships
-    if (!isNonLinear2D) {
-      const bowFoamGeo = new THREE.PlaneGeometry(0.46, 0.12);
-      bowFoamGeo.rotateX(-Math.PI / 2);
-      for (const side of [-1, 1]) {
-        const bowArm = new THREE.Mesh(bowFoamGeo, wakeMat);
-        bowArm.position.set(wakeHalfX * 0.82, 0.03, side * 0.22);
-        bowArm.rotation.y = side * 0.44;
-        wakeGroup.add(bowArm);
-      }
+      const foamPlane = new THREE.Mesh(
+        new THREE.PlaneGeometry(wakeHalfX * 2.12, wakeHalfZ * 1.95),
+        hullFoamMat
+      );
+      foamPlane.rotation.x = -Math.PI / 2;
+      foamPlane.position.y = 0.018;
+      foamPlane.renderOrder = 2;
+      wakeGroup.add(foamPlane);
+    }
 
-      const sternGeo = new THREE.PlaneGeometry(0.54, 0.22);
+    // Delicate narrow stern wake lines trailing astern (-X) for linear warships
+    if (!isNonLinear2D && wakeTrailTex) {
+      const sternMat = new THREE.MeshBasicMaterial({
+        map: wakeTrailTex,
+        transparent: true,
+        opacity: 0.42,
+        depthWrite: false
+      });
+      palette.extraDisposables.push(sternMat);
+
+      const wakeLen = Math.min(1.45, Math.max(0.75, Math.max(spanX, spanY) * 0.30));
+      const wakeWidth = Math.max(0.46, wakeHalfZ * 1.45);
+      const sternGeo = new THREE.PlaneGeometry(wakeLen, wakeWidth);
       sternGeo.rotateX(-Math.PI / 2);
-      const sternWake = new THREE.Mesh(sternGeo, wakeMat);
-      sternWake.position.set(-wakeHalfX * 1.02, 0.022, 0);
+      const sternWake = new THREE.Mesh(sternGeo, sternMat);
+      sternWake.position.set(-wakeHalfX * 0.94 - wakeLen * 0.48, 0.016, 0);
+      sternWake.renderOrder = 2;
       wakeGroup.add(sternWake);
     }
 
@@ -1746,10 +1995,9 @@ export function createShipInstance3D(
   }
 
   root.position.set(worldX, 0, worldZ);
-  if (isNonLinear2D) {
-    root.rotation.y = 0;
-  } else {
-    // Local +X is bow; 0 -> +X, 90 -> +Z, 180 -> -X, 270 -> -Z
+  root.rotation.set(0, 0, 0);
+  if (!isNonLinear2D) {
+    // Local +X is bow, +Y is deck up, keel down; 0 -> +X, 90 -> +Z, 180 -> -X, 270 -> -Z
     const deg = normalizeRotation(ship.orientation);
     root.rotation.y = -(deg * Math.PI) / 180;
   }
@@ -1757,12 +2005,15 @@ export function createShipInstance3D(
   const cellsSignature = ship.cells.map((c) => `${c.x},${c.y}`).join(';');
 
   const seed = hashString(key);
-  const hullMaterials = [palette.hull, palette.superstructure, palette.subHull];
+  const hullMaterials =
+    glbClonedMaterials.length > 0
+      ? glbClonedMaterials
+      : [palette.hull, palette.superstructure, palette.subHull];
 
   const dispose = () => {
     root.traverse((obj) => {
       const mesh = obj as THREE.Mesh;
-      if (mesh.isMesh) {
+      if (mesh.isMesh && !mesh.userData.sharedGlbGeometry) {
         mesh.geometry?.dispose();
       }
     });
@@ -1810,6 +2061,7 @@ export function createShipInstance3D(
     sinkAnimElapsed: 0,
     sinkAnimWasAfloat: Boolean(animateSinking?.wasAfloat),
     isFlagship,
+    usedGlb,
     worldX,
     worldZ,
     orientation: ship.orientation,
@@ -1925,13 +2177,21 @@ export function updateShipInstance3D(
       }
     }
   } else {
-    inst.bobGroup.position.y = wave.y + Math.sin(timeSec * 1.4 + inst.phaseOffset) * 0.012;
-    // Transform world wave slopes into local ship roll (rotation.x) & pitch (rotation.z)
-    const isHoriz = normalizeRotation(inst.orientation) % 180 === 0;
-    const localPitch = isHoriz ? -wave.slopeX : -wave.slopeZ;
-    const localRoll = isHoriz ? wave.slopeZ : -wave.slopeX;
-    inst.bobGroup.rotation.z = localPitch * 0.85 + Math.sin(timeSec * 1.15 + inst.phaseOffset) * 0.014;
-    inst.bobGroup.rotation.x = localRoll * 1.15 + Math.cos(timeSec * 1.35 + inst.phaseOffset) * 0.024;
+    inst.bobGroup.position.y = wave.y + Math.sin(timeSec * 1.4 + inst.phaseOffset) * 0.010;
+    // Project world wave slopes cleanly into local ship frame for all 4 orientations (0/90/180/270)
+    // while keeping keel strictly down and deck strictly up (gentle clamped pitch & roll).
+    const yaw = inst.root.rotation.y;
+    const cosY = Math.cos(yaw);
+    const sinY = Math.sin(yaw);
+    const fwdSlope = wave.slopeX * cosY - wave.slopeZ * sinY;
+    const sideSlope = wave.slopeX * sinY + wave.slopeZ * cosY;
+    const targetPitch = -fwdSlope * 0.55 + Math.sin(timeSec * 1.15 + inst.phaseOffset) * 0.010;
+    const targetRoll = sideSlope * 0.65 + Math.cos(timeSec * 1.35 + inst.phaseOffset) * 0.016;
+    inst.bobGroup.rotation.set(
+      Math.max(-0.075, Math.min(0.075, targetRoll)),
+      0,
+      Math.max(-0.065, Math.min(0.065, targetPitch))
+    );
   }
 
   // Animate permanent white bow-wave / hull-wake foam

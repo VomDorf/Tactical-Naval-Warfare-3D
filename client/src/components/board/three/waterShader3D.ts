@@ -131,11 +131,11 @@ const WATER_FRAGMENT_SHADER = /* glsl */ `
     float viewDist = length(cameraPosition - vWorldPos);
     float detailFade = clamp(1.0 - viewDist / 95.0, 0.22, 1.0);
 
-    // 2 differently-drifting & rotated tileable 512x512 normal-map layers + fine capillary detail
-    vec2 uv1 = p * 0.135 + vec2(uTime * 0.032, uTime * 0.021);
+    // 3 differently-drifting & rotated tileable normal-map layers for crisp North Atlantic capillary waves
+    vec2 uv1 = p * 0.145 + vec2(uTime * 0.024, uTime * 0.016);
     mat2 rot2 = mat2(0.819, -0.574, 0.574, 0.819);
-    vec2 uv2 = (rot2 * p) * 0.225 + vec2(-uTime * 0.044, uTime * 0.029);
-    vec2 uv3 = p * 0.48 + vec2(uTime * 0.058, -uTime * 0.041);
+    vec2 uv2 = (rot2 * p) * 0.28 + vec2(-uTime * 0.036, uTime * 0.022);
+    vec2 uv3 = p * 0.62 + vec2(uTime * 0.048, -uTime * 0.034);
 
     vec4 s1 = texture2D(uNormalMap, uv1);
     vec4 s2 = texture2D(uNormalMap, uv2);
@@ -145,7 +145,7 @@ const WATER_FRAGMENT_SHADER = /* glsl */ `
     vec3 n2 = unpackNormalXZ(s2);
     vec3 n3 = unpackNormalXZ(s3);
 
-    vec2 pertXZ = (n1.xz * 0.56 + n2.xz * 0.44 + n3.xz * 0.22) * detailFade;
+    vec2 pertXZ = (n1.xz * 0.52 + n2.xz * 0.46 + n3.xz * 0.28) * detailFade;
     vec3 N = normalize(vec3(
       vWorldNormal.x + pertXZ.x,
       vWorldNormal.y,
@@ -161,78 +161,72 @@ const WATER_FRAGMENT_SHADER = /* glsl */ `
       vBoardUv.x >= 0.0 && vBoardUv.x <= 1.0 &&
       vBoardUv.y >= 0.0 && vBoardUv.y <= 1.0;
 
-    // Sample obstacle distance map (R = island shoal/foam, G = ship wake/foam)
+    // Sample obstacle distance map (R = island shoal/coastline)
     vec2 obstacle = insideBoard ? texture2D(uObstacleMap, vBoardUv).rg : vec2(0.0);
     float islandProx = obstacle.r;
-    float shipProx = obstacle.g;
 
-    // Bathymetry / depth gradient: deeper toward outer ocean, shallower near islands & center
-    float radialDist = length(vBoardUv - vec2(0.5)) * 1.28;
-    float depthFactor = clamp(radialDist * 0.52 - islandProx * 0.94 + (1.0 - vCrest) * 0.2, 0.0, 1.0);
+    // Fine capillary ripple energy derived purely from RGB normal slopes (safe for RGB WebP normal maps)
+    float ripple1 = clamp(length(n1.xz) * 1.65, 0.0, 1.0);
+    float ripple2 = clamp(length(n2.xz) * 1.65, 0.0, 1.0);
+    float ripple3 = clamp(length(n3.xz) * 1.65, 0.0, 1.0);
+    float microRipple = clamp(ripple1 * 0.45 + ripple2 * 0.35 + ripple3 * 0.20, 0.0, 1.0);
 
-    vec3 waterCol = mix(uWaterMid, uWaterDeep, smoothstep(0.14, 0.62, depthFactor));
-    waterCol = mix(waterCol, uWaterAbyss, smoothstep(0.56, 1.04, depthFactor));
-    waterCol = mix(waterCol, uWaterShallow, smoothstep(0.05, 0.66, islandProx));
+    // Deep, clean ocean blue shading with fine uniform wave depth modulation
+    float radialDist = length(vBoardUv - vec2(0.5)) * 1.12;
+    float depthFactor = clamp(radialDist * 0.44 - islandProx * 0.68 + (1.0 - vCrest) * 0.22 + (microRipple - 0.35) * 0.12, 0.0, 1.0);
 
-    // Rich subsurface scattering glow through sunlit wave crests
-    float sss = pow(clamp(dot(V, -L + N * 0.62), 0.0, 1.0), 3.0) * (0.35 + vCrest * 0.65);
-    waterCol += uWaterShallow * sss * 0.48;
+    vec3 waterCol = mix(uWaterMid, uWaterDeep, smoothstep(0.14, 0.66, depthFactor));
+    waterCol = mix(waterCol, uWaterAbyss, smoothstep(0.56, 1.02, depthFactor));
+    waterCol = mix(waterCol, uWaterShallow, smoothstep(0.16, 0.76, islandProx * 0.80));
 
-    // Sunlit underwater caustic shimmer derived from normal map height channels
-    float caustic = pow(clamp(s1.a * s2.a * 2.35, 0.0, 1.0), 2.2);
-    waterCol += uWaterShallow * caustic * (uCausticStrength * 1.05 + islandProx * 0.36);
+    // Restrained subsurface scatter through wave crests
+    float sss = pow(clamp(dot(V, -L + N * 0.50), 0.0, 1.0), 3.4) * (0.20 + vCrest * 0.45);
+    waterCol += uWaterShallow * sss * 0.12;
 
-    // Diffuse sun lighting on wave slopes
+    // Subtle underwater caustic shimmer near shallow islands only
+    float caustic = pow(clamp(ripple1 * ripple2 * 2.2, 0.0, 1.0), 2.6);
+    waterCol += uWaterShallow * caustic * (uCausticStrength * 0.40 + islandProx * 0.14);
+
+    // Natural daylight shading across fine wave facets
     float ndl = max(dot(N, L), 0.0);
-    waterCol *= (0.68 + 0.48 * ndl);
+    waterCol *= (0.76 + 0.34 * ndl);
 
-    // Realistic Schlick Fresnel sky & horizon reflection
+    // Restrained, clear ocean Fresnel reflection (no milky white sky/cloud glare patches)
     float ndv = max(dot(N, V), 0.0);
-    float fresnel = 0.035 + 0.965 * pow(1.0 - ndv, 4.6);
+    float fresnel = 0.018 + 0.34 * pow(1.0 - ndv, 4.6);
     vec3 R = reflect(-V, N);
-    float reflElev = clamp(R.y * 1.38, 0.0, 1.0);
-    vec3 skyReflect = mix(uHorizonColor, uSkyColor, pow(reflElev, 0.58));
-    // Add reflected sun horizon haze into the Fresnel reflection
-    float reflSun = max(dot(normalize(R), L), 0.0);
-    skyReflect += uSunColor * pow(reflSun, 10.0) * 0.28;
-    vec3 color = mix(waterCol, skyReflect, clamp(fresnel * 0.86, 0.0, 0.92));
+    float reflElev = clamp(R.y * 1.45, 0.0, 1.0);
+    vec3 skyReflect = mix(uHorizonColor, uSkyColor, pow(reflElev, 0.68)) * 0.60;
+    vec3 color = mix(waterCol, skyReflect, clamp(fresnel * 0.65, 0.0, 0.28));
 
-    // Crisp sun path & HDR sparkle glints across the ocean (blooms subtly via UnrealBloomPass)
+    // Crisp, fine wave-facet sun glints (no wide milky highlights)
     vec3 H = normalize(L + V);
     float ndh = max(dot(N, H), 0.0);
-    float specRoad = pow(ndh, 24.0) * 0.22;
-    float specBroad = pow(ndh, 92.0) * 0.52;
-    float glintMask = smoothstep(0.42, 0.86, s2.a * 0.55 + s3.a * 0.45);
-    float specSparkle = pow(ndh, 420.0) * (2.6 + vCrest * 1.6) * (0.4 + 1.2 * glintMask);
-    color += uSunColor * (specRoad + specBroad + specSparkle);
+    float glintMask = smoothstep(0.22, 0.72, ripple2 * 0.55 + ripple3 * 0.45);
+    float specBroad = pow(ndh, 110.0) * 0.10;
+    float specCrisp = pow(ndh, 300.0) * (0.24 + vCrest * 0.14) * (0.35 + 0.85 * glintMask);
+    color += uSunColor * (specBroad + specCrisp);
 
-    // Coastal surf foam around islands, ship hulls, and wind-blown wave crests
-    float foamNoise = clamp(s1.a * 0.55 + s2.a * 0.45, 0.0, 1.0);
-    float surfWaveA = sin(islandProx * 17.0 - uTime * 2.5) * 0.5 + 0.5;
-    float surfWaveB = sin(islandProx * 9.0 - uTime * 1.6 + foamNoise * 3.0) * 0.5 + 0.5;
+    // Clean ocean surface: NO low-frequency whitecap blobs and NO blurry ship foam patches;
+    // keep only a subtle, tight surf ring right at island shorelines.
+    float surfWaveA = sin(islandProx * 16.0 - uTime * 2.1) * 0.5 + 0.5;
     float islandFoam =
-      smoothstep(0.24, 0.72, islandProx + (foamNoise - 0.48) * 0.34) * (0.46 + 0.34 * surfWaveA + 0.2 * surfWaveB);
-    float shipFoam =
-      smoothstep(0.22, 0.74, shipProx + (foamNoise - 0.48) * 0.34) * 0.86;
-    float crestFoam =
-      smoothstep(0.76, 0.98, vCrest + (foamNoise - 0.48) * 0.24) * 0.24 * detailFade;
+      smoothstep(0.56, 0.90, islandProx + (microRipple - 0.45) * 0.24) * (0.28 + 0.24 * surfWaveA);
+    color = mix(color, uFoamColor, clamp(islandFoam, 0.0, 0.42));
 
-    float totalFoam = clamp(max(max(islandFoam, shipFoam), crestFoam), 0.0, 0.94);
-    color = mix(color, uFoamColor, totalFoam);
-
-    // Crisp, readable tactical grid inside the board bounds
+    // Clean, crisp semi-transparent white/light-grey tactical grid directly over the water
     if (insideBoard) {
       vec2 gridCoord = vBoardUv * uBoardSize;
       vec2 cellFract = abs(fract(gridCoord - 0.5) - 0.5) / fwidth(gridCoord);
       float lineDist = min(cellFract.x, cellFract.y);
-      float minorLine = 1.0 - smoothstep(0.0, 1.25, lineDist);
+      float minorLine = 1.0 - smoothstep(0.0, 1.15, lineDist);
 
       vec2 majorCoord = gridCoord / 5.0;
       vec2 majorFract = abs(fract(majorCoord - 0.5) - 0.5) / fwidth(majorCoord);
       float majorLineDist = min(majorFract.x, majorFract.y);
-      float majorLine = 1.0 - smoothstep(0.0, 1.55, majorLineDist);
+      float majorLine = 1.0 - smoothstep(0.0, 1.35, majorLineDist);
 
-      float gridAlpha = clamp(minorLine * uGridOpacity + majorLine * (uGridOpacity * 0.95), 0.0, 0.46);
+      float gridAlpha = clamp(minorLine * uGridOpacity + majorLine * (uGridOpacity * 0.45), 0.0, 0.50);
       color = mix(color, uGridColor, gridAlpha);
     }
 
@@ -255,6 +249,46 @@ const OBSTACLE_TEX_SIZE = 128;
 const NORMAL_MAP_SIZE = 512;
 
 let cachedWaterNormalMap: THREE.DataTexture | null = null;
+let cachedExternalWaterNormalMap: THREE.Texture | null = null;
+let externalWaterNormalPromise: Promise<THREE.Texture | null> | null = null;
+
+function resolveAssetUrl(relativePath: string): string {
+  try {
+    const base =
+      (import.meta as unknown as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? '/';
+    const normalizedBase = base.endsWith('/') ? base : `${base}/`;
+    return `${normalizedBase}${relativePath}`;
+  } catch {
+    return `/${relativePath}`;
+  }
+}
+
+function loadExternalWaterNormalMap(): Promise<THREE.Texture | null> {
+  if (cachedExternalWaterNormalMap) return Promise.resolve(cachedExternalWaterNormalMap);
+  if (externalWaterNormalPromise) return externalWaterNormalPromise;
+  if (typeof window === 'undefined') return Promise.resolve(null);
+
+  externalWaterNormalPromise = new Promise((resolve) => {
+    const loader = new THREE.TextureLoader();
+    loader.load(
+      resolveAssetUrl('assets/textures/water_normal.webp'),
+      (tex) => {
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.wrapT = THREE.RepeatWrapping;
+        tex.magFilter = THREE.LinearFilter;
+        tex.minFilter = THREE.LinearMipmapLinearFilter;
+        tex.generateMipmaps = true;
+        tex.anisotropy = 4;
+        tex.needsUpdate = true;
+        cachedExternalWaterNormalMap = tex;
+        resolve(tex);
+      },
+      undefined,
+      () => resolve(null)
+    );
+  });
+  return externalWaterNormalPromise;
+}
 
 /**
  * Generates a seamless, tileable 512x512 procedural ocean normal map using
@@ -419,6 +453,13 @@ export class WaterSystem3D {
     this.mesh = new THREE.Mesh(this.geometry, this.material);
     this.mesh.receiveShadow = true;
     this.mesh.renderOrder = 0;
+
+    // Upgrade seamlessly to the high-detail baked water normal map once loaded
+    void loadExternalWaterNormalMap().then((tex) => {
+      if (tex && this.material.uniforms.uNormalMap) {
+        this.material.uniforms.uNormalMap.value = tex;
+      }
+    });
   }
 
   public updateTheme(
@@ -443,9 +484,9 @@ export class WaterSystem3D {
     (u.uFogColor!.value as THREE.Color).copy(fogColor);
     u.uFogDensity!.value = fogDensity;
     (u.uGridColor!.value as THREE.Color).set(
-      theme.id === 'sunset' ? '#ffd9ad' : '#e0f4ff'
+      theme.id === 'sunset' ? '#f2d9bf' : '#dbe9f2'
     );
-    u.uGridOpacity!.value = theme.id === 'arctic' ? 0.28 : 0.24;
+    u.uGridOpacity!.value = theme.id === 'arctic' ? 0.36 : 0.34;
     u.uCausticStrength!.value = theme.causticAlpha;
   }
 

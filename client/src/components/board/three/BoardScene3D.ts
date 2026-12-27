@@ -28,6 +28,8 @@ import { ArenaEnvironment3D } from './arenaEnvironment3D.js';
 import { CombatEffects3D } from './combatEffects3D.js';
 import {
   createShipInstance3D,
+  getShipModelCacheVersion,
+  hasShipGlbLoaded,
   updateShipInstance3D,
   type ShipInstance3D
 } from './shipModels3D.js';
@@ -79,64 +81,64 @@ interface ThemeLightingPreset {
 
 const THEME_LIGHTING: Record<ArenaThemeId, ThemeLightingPreset> = {
   ocean: {
-    exposure: 1.08,
-    sunPos: [14, 11.5, -26],
-    sunColor: '#fff3d6',
-    sunIntensity: 2.75,
-    hemiSky: '#8cc9f5',
-    hemiGround: '#0a2d4d',
-    hemiIntensity: 1.08,
-    rimColor: '#60a5fa',
-    rimIntensity: 0.6,
-    skyTop: '#081b33',
-    skyHorizon: '#2a6b9e',
-    fogColor: '#123859',
-    fogDensity: 0.013
+    exposure: 0.96,
+    sunPos: [16, 19, 12],
+    sunColor: '#edf3f8',
+    sunIntensity: 1.75,
+    hemiSky: '#b7cbe0',
+    hemiGround: '#132634',
+    hemiIntensity: 1.15,
+    rimColor: '#7c9eb8',
+    rimIntensity: 0.28,
+    skyTop: '#2a3e52',
+    skyHorizon: '#687f94',
+    fogColor: '#324a5c',
+    fogDensity: 0.0085
   },
   caribbean: {
-    exposure: 1.12,
-    sunPos: [16, 14, -24],
-    sunColor: '#fff9e3',
-    sunIntensity: 2.95,
-    hemiSky: '#a7f3ec',
-    hemiGround: '#0c4a5e',
-    hemiIntensity: 1.22,
-    rimColor: '#2dd4bf',
-    rimIntensity: 0.55,
-    skyTop: '#0b344a',
-    skyHorizon: '#3fbac2',
-    fogColor: '#13546b',
-    fogDensity: 0.011
+    exposure: 1.0,
+    sunPos: [16, 20, 10],
+    sunColor: '#fff8ea',
+    sunIntensity: 1.95,
+    hemiSky: '#b6dde6',
+    hemiGround: '#153a48',
+    hemiIntensity: 1.15,
+    rimColor: '#5da6b0',
+    rimIntensity: 0.26,
+    skyTop: '#244b5e',
+    skyHorizon: '#6da6b0',
+    fogColor: '#2d5c6c',
+    fogDensity: 0.008
   },
   arctic: {
-    exposure: 1.05,
-    sunPos: [-15, 9.5, -25],
-    sunColor: '#e6f3ff',
-    sunIntensity: 2.45,
-    hemiSky: '#cce6ff',
-    hemiGround: '#1a324d',
+    exposure: 0.94,
+    sunPos: [-15, 16, 12],
+    sunColor: '#e4effa',
+    sunIntensity: 1.65,
+    hemiSky: '#c4d8eb',
+    hemiGround: '#1c3044',
     hemiIntensity: 1.18,
-    rimColor: '#93c5fd',
-    rimIntensity: 0.68,
-    skyTop: '#122235',
-    skyHorizon: '#6f9ec2',
-    fogColor: '#24415c',
-    fogDensity: 0.015
+    rimColor: '#8aaec9',
+    rimIntensity: 0.32,
+    skyTop: '#263648',
+    skyHorizon: '#7691a8',
+    fogColor: '#364d63',
+    fogDensity: 0.0105
   },
   sunset: {
-    exposure: 1.15,
-    sunPos: [-16, 6.2, -28],
-    sunColor: '#ffaa4c',
-    sunIntensity: 3.15,
-    hemiSky: '#f59e6c',
-    hemiGround: '#191b38',
+    exposure: 1.02,
+    sunPos: [-16, 9.5, -24],
+    sunColor: '#f5b076',
+    sunIntensity: 2.05,
+    hemiSky: '#c78c76',
+    hemiGround: '#1b1d33',
     hemiIntensity: 0.98,
-    rimColor: '#fb923c',
-    rimIntensity: 0.85,
-    skyTop: '#121026',
-    skyHorizon: '#c25b3d',
-    fogColor: '#2e2038',
-    fogDensity: 0.014
+    rimColor: '#d98a5f',
+    rimIntensity: 0.42,
+    skyTop: '#1b1b2e',
+    skyHorizon: '#945749',
+    fogColor: '#332838',
+    fogDensity: 0.010
   }
 };
 
@@ -153,6 +155,8 @@ const SKY_FRAG = /* glsl */ `
   uniform vec3 uHorizonColor;
   uniform vec3 uSunColor;
   uniform vec3 uSunDir;
+  uniform sampler2D uSkyboxMap;
+  uniform float uHasSkybox;
   varying vec3 vDir;
   void main() {
     vec3 dir = normalize(vDir);
@@ -164,17 +168,38 @@ const SKY_FRAG = /* glsl */ `
     float horizonBand = exp(-abs(dir.y) * 9.5);
     col += mix(uHorizonColor, uSunColor, 0.45) * horizonBand * 0.22;
 
-    // Atmospheric Mie forward scattering + visible glowing sun disc (HDR for UnrealBloomPass)
+    // Blend 360-degree equirectangular storm skybox for dramatic cloud depth
+    if (uHasSkybox > 0.5) {
+      vec2 eqUv = vec2(
+        atan(dir.z, dir.x) / (2.0 * 3.14159265) + 0.5,
+        asin(clamp(dir.y, -1.0, 1.0)) / 3.14159265 + 0.5
+      );
+      vec3 skyTex = texture2D(uSkyboxMap, eqUv).rgb;
+      col = mix(col, skyTex * mix(uHorizonColor, vec3(1.0), 0.55), 0.62);
+    }
+
+    // Soft atmospheric scatter + restrained sun glow (prevents blown-out white glare)
     float sunAmt = max(dot(dir, sunDir), 0.0);
-    float mieWide = pow(sunAmt, 6.0) * 0.22;
-    float mieTight = pow(sunAmt, 42.0) * 0.55;
-    float sunCorona = pow(sunAmt, 240.0) * 1.15;
-    float sunDisc = smoothstep(0.9972, 0.9991, sunAmt) * 2.6;
+    float mieWide = pow(sunAmt, 6.0) * 0.12;
+    float mieTight = pow(sunAmt, 42.0) * 0.22;
+    float sunCorona = pow(sunAmt, 180.0) * 0.35;
+    float sunDisc = smoothstep(0.9972, 0.9991, sunAmt) * 0.65;
     col += uSunColor * (mieWide + mieTight + sunCorona + sunDisc);
 
     gl_FragColor = vec4(col, 1.0);
   }
 `;
+
+function resolveEnvAssetUrl(relativePath: string): string {
+  try {
+    const base =
+      (import.meta as unknown as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? '/';
+    const normalizedBase = base.endsWith('/') ? base : `${base}/`;
+    return `${normalizedBase}${relativePath}`;
+  } catch {
+    return `/${relativePath}`;
+  }
+}
 
 function colLabel(x: number): string {
   return x < 26
@@ -191,6 +216,7 @@ export class BoardScene3D {
   private readonly camera: THREE.PerspectiveCamera;
   private readonly pmremGenerator: THREE.PMREMGenerator;
   private envRenderTarget: THREE.WebGLRenderTarget | null = null;
+  private skyboxTexture: THREE.Texture | null = null;
 
   private readonly sunLight: THREE.DirectionalLight;
   private readonly hemiLight: THREE.HemisphereLight;
@@ -292,7 +318,7 @@ export class BoardScene3D {
     });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.12;
+    this.renderer.toneMappingExposure = 0.96;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -305,7 +331,7 @@ export class BoardScene3D {
     this.camera = new THREE.PerspectiveCamera(40, 1, 0.2, cameraFar);
     this.pmremGenerator = new THREE.PMREMGenerator(this.renderer);
 
-    // Procedural Sky-Dome with atmospheric sun bloom
+    // Procedural Sky-Dome enhanced with 360-degree equirectangular storm skybox
     this.skyMaterial = new THREE.ShaderMaterial({
       vertexShader: SKY_VERT,
       fragmentShader: SKY_FRAG,
@@ -315,11 +341,34 @@ export class BoardScene3D {
         uTopColor: { value: new THREE.Color('#0b223d') },
         uHorizonColor: { value: new THREE.Color('#2a6b9e') },
         uSunColor: { value: new THREE.Color('#fff6e3') },
-        uSunDir: { value: new THREE.Vector3(14, 22, 11).normalize() }
+        uSunDir: { value: new THREE.Vector3(14, 22, 11).normalize() },
+        uSkyboxMap: { value: null },
+        uHasSkybox: { value: 0.0 }
       }
     });
-    this.skyDome = new THREE.Mesh(new THREE.SphereGeometry(skyRadius, 28, 16), this.skyMaterial);
+    this.skyDome = new THREE.Mesh(new THREE.SphereGeometry(skyRadius, 32, 20), this.skyMaterial);
     this.scene.add(this.skyDome);
+
+    // Load 360° equirectangular skybox & bake realistic PMREM reflections
+    new THREE.TextureLoader().load(
+      resolveEnvAssetUrl('assets/env/skybox_storm.webp'),
+      (tex) => {
+        if (this.disposed) {
+          tex.dispose();
+          return;
+        }
+        tex.mapping = THREE.EquirectangularReflectionMapping;
+        tex.colorSpace = THREE.SRGBColorSpace;
+        this.skyboxTexture = tex;
+        this.skyMaterial.uniforms.uSkyboxMap!.value = tex;
+        this.skyMaterial.uniforms.uHasSkybox!.value = 1.0;
+
+        this.envRenderTarget?.dispose();
+        this.envRenderTarget = this.pmremGenerator.fromEquirectangular(tex);
+        this.scene.environment = this.envRenderTarget.texture;
+        this.scene.environmentIntensity = 0.28;
+      }
+    );
 
     // Cinema 3-point naval lighting with 2048x2048 PCFSoftShadowMap
     this.sunLight = new THREE.DirectionalLight(0xfff6e3, 2.6);
@@ -361,11 +410,11 @@ export class BoardScene3D {
     this.combatEffects = new CombatEffects3D(boardWidth, boardHeight);
     this.scene.add(this.combatEffects.root);
 
-    // Post-processing pipeline: RenderPass + UnrealBloomPass (threshold 0.85, strength 0.45) + OutputPass
+    // Post-processing pipeline: RenderPass + restrained UnrealBloomPass (no white blowout) + OutputPass
     this.composer = new EffectComposer(this.renderer);
     this.composer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.composer.addPass(new RenderPass(this.scene, this.camera));
-    this.bloomPass = new UnrealBloomPass(new THREE.Vector2(800, 600), 0.45, 0.38, 0.85);
+    this.bloomPass = new UnrealBloomPass(new THREE.Vector2(800, 600), 0.12, 0.30, 1.18);
     this.composer.addPass(this.bloomPass);
     this.composer.addPass(new OutputPass());
 
@@ -376,57 +425,44 @@ export class BoardScene3D {
   private buildBoardFrame(): void {
     const w = this.boardWidth;
     const h = this.boardHeight;
-    const railThick = 0.54;
-    const railHeight = 0.24;
+    const headerDepth = 0.56;
+    const overlayY = 0.055;
 
+    // Kept lightweight for boardPalette theme syncing (no chunky 3D rails)
     this.frameOuterMat = new THREE.MeshStandardMaterial({
       color: this.currentTheme.frameOuter,
-      roughness: 0.42,
-      metalness: 0.78
+      roughness: 0.82,
+      metalness: 0.15,
+      transparent: true,
+      opacity: 0.0
     });
     this.frameTrimMat = new THREE.MeshStandardMaterial({
       color: this.currentTheme.frameTrim,
-      roughness: 0.26,
-      metalness: 0.88
+      roughness: 0.75,
+      metalness: 0.15,
+      transparent: true,
+      opacity: 0.42
     });
 
-    const addRail = (sx: number, sy: number, sz: number, x: number, y: number, z: number, mat: THREE.Material) => {
-      const m = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), mat);
-      m.position.set(x, y, z);
-      m.castShadow = true;
-      m.receiveShadow = true;
-      this.frameGroup.add(m);
-    };
-
-    // 4 heavy naval-steel outer frame rails
-    const totalW = w + railThick * 2;
-    addRail(totalW, railHeight, railThick, 0, 0.04, -h * 0.5 - railThick * 0.5, this.frameOuterMat);
-    addRail(totalW, railHeight, railThick, 0, 0.04, h * 0.5 + railThick * 0.5, this.frameOuterMat);
-    addRail(railThick, railHeight, h, -w * 0.5 - railThick * 0.5, 0.04, 0, this.frameOuterMat);
-    addRail(railThick, railHeight, h, w * 0.5 + railThick * 0.5, 0.04, 0, this.frameOuterMat);
-
-    // Gleaming metallic brass/accent inner trim bars
-    const trimW = 0.065;
-    addRail(w + trimW * 2, 0.04, trimW, 0, 0.17, -h * 0.5 - trimW * 0.5, this.frameTrimMat);
-    addRail(w + trimW * 2, 0.04, trimW, 0, 0.17, h * 0.5 + trimW * 0.5, this.frameTrimMat);
-    addRail(trimW, 0.04, h, -w * 0.5 - trimW * 0.5, 0.17, 0, this.frameTrimMat);
-    addRail(trimW, 0.04, h, w * 0.5 + trimW * 0.5, 0.17, 0, this.frameTrimMat);
-
-    // 4 corner brass bolts
-    const boltGeo = new THREE.CylinderGeometry(0.11, 0.13, 0.08, 8);
-    const corners: Array<[number, number]> = [
-      [-w * 0.5 - railThick * 0.5, -h * 0.5 - railThick * 0.5],
-      [w * 0.5 + railThick * 0.5, -h * 0.5 - railThick * 0.5],
-      [-w * 0.5 - railThick * 0.5, h * 0.5 + railThick * 0.5],
-      [w * 0.5 + railThick * 0.5, h * 0.5 + railThick * 0.5]
+    // Clean, flat hairline tactical border directly hovering above the ocean
+    const borderPts = [
+      new THREE.Vector3(-w * 0.5, overlayY, -h * 0.5),
+      new THREE.Vector3(w * 0.5, overlayY, -h * 0.5),
+      new THREE.Vector3(w * 0.5, overlayY, h * 0.5),
+      new THREE.Vector3(-w * 0.5, overlayY, h * 0.5)
     ];
-    for (const [cx, cz] of corners) {
-      const bolt = new THREE.Mesh(boltGeo, this.frameTrimMat);
-      bolt.position.set(cx, 0.18, cz);
-      this.frameGroup.add(bolt);
-    }
+    const borderGeo = new THREE.BufferGeometry().setFromPoints(borderPts);
+    const borderMat = new THREE.LineBasicMaterial({
+      color: 0xe2eef6,
+      transparent: true,
+      opacity: 0.42,
+      depthWrite: false
+    });
+    const borderLoop = new THREE.LineLoop(borderGeo, borderMat);
+    borderLoop.renderOrder = 3;
+    this.frameGroup.add(borderLoop);
 
-    // Top coordinate plaque (A..J / A..V)
+    // Top semi-transparent flat coordinate strip (A..J / A..AD) hovering cleanly above the water
     this.topAxisCanvas = document.createElement('canvas');
     this.topAxisCanvas.width = Math.max(512, w * 64);
     this.topAxisCanvas.height = 64;
@@ -435,14 +471,19 @@ export class BoardScene3D {
     this.topAxisTex.anisotropy = 4;
 
     const topStrip = new THREE.Mesh(
-      new THREE.PlaneGeometry(w, railThick * 0.86),
-      new THREE.MeshBasicMaterial({ map: this.topAxisTex, transparent: true })
+      new THREE.PlaneGeometry(w, headerDepth),
+      new THREE.MeshBasicMaterial({
+        map: this.topAxisTex,
+        transparent: true,
+        depthWrite: false
+      })
     );
     topStrip.rotation.x = -Math.PI / 2;
-    topStrip.position.set(0, 0.168, -h * 0.5 - railThick * 0.5);
+    topStrip.position.set(0, overlayY + 0.004, -h * 0.5 - headerDepth * 0.5);
+    topStrip.renderOrder = 3;
     this.frameGroup.add(topStrip);
 
-    // Left coordinate plaque (1..10 / 1..22)
+    // Left semi-transparent flat coordinate strip (1..10 / 1..30)
     this.leftAxisCanvas = document.createElement('canvas');
     this.leftAxisCanvas.width = 64;
     this.leftAxisCanvas.height = Math.max(512, h * 64);
@@ -451,12 +492,32 @@ export class BoardScene3D {
     this.leftAxisTex.anisotropy = 4;
 
     const leftStrip = new THREE.Mesh(
-      new THREE.PlaneGeometry(railThick * 0.86, h),
-      new THREE.MeshBasicMaterial({ map: this.leftAxisTex, transparent: true })
+      new THREE.PlaneGeometry(headerDepth, h),
+      new THREE.MeshBasicMaterial({
+        map: this.leftAxisTex,
+        transparent: true,
+        depthWrite: false
+      })
     );
     leftStrip.rotation.x = -Math.PI / 2;
-    leftStrip.position.set(-w * 0.5 - railThick * 0.5, 0.168, 0);
+    leftStrip.position.set(-w * 0.5 - headerDepth * 0.5, overlayY + 0.004, 0);
+    leftStrip.renderOrder = 3;
     this.frameGroup.add(leftStrip);
+
+    // Subtle corner cap joining the top & left flat header strips
+    const cornerCap = new THREE.Mesh(
+      new THREE.PlaneGeometry(headerDepth, headerDepth),
+      new THREE.MeshBasicMaterial({
+        color: 0x16232e,
+        transparent: true,
+        opacity: 0.56,
+        depthWrite: false
+      })
+    );
+    cornerCap.rotation.x = -Math.PI / 2;
+    cornerCap.position.set(-w * 0.5 - headerDepth * 0.5, overlayY + 0.003, -h * 0.5 - headerDepth * 0.5);
+    cornerCap.renderOrder = 3;
+    this.frameGroup.add(cornerCap);
 
     this.redrawAxisLabels(null);
   }
@@ -469,38 +530,72 @@ export class BoardScene3D {
 
     const hoverTextColor = this.currentBoardPalette?.gridTint ?? this.currentTheme.axisHoverText;
 
-    // Top A..AD (scales font slightly for 2-letter columns on 27-30 boards)
+    // Top A..AD flat translucent dark-slate bar with crisp cell dividers (matches tactical overlay)
     const tCtx = this.topAxisCanvas.getContext('2d')!;
     const tw = this.topAxisCanvas.width;
     const th = this.topAxisCanvas.height;
     tCtx.clearRect(0, 0, tw, th);
+    tCtx.fillStyle = 'rgba(20, 33, 44, 0.58)';
+    tCtx.fillRect(0, 0, tw, th);
+    tCtx.strokeStyle = 'rgba(228, 240, 248, 0.34)';
+    tCtx.lineWidth = 2;
+    tCtx.strokeRect(1, 1, tw - 2, th - 2);
+
     const cellW = tw / this.boardWidth;
     tCtx.textAlign = 'center';
     tCtx.textBaseline = 'middle';
-    const baseTopFont = Math.round(Math.min(34, cellW * 0.52));
+    const baseTopFont = Math.round(Math.min(34, cellW * 0.54));
 
     for (let x = 0; x < this.boardWidth; x += 1) {
+      if (x > 0) {
+        const dx = Math.round(x * cellW);
+        tCtx.beginPath();
+        tCtx.moveTo(dx, 2);
+        tCtx.lineTo(dx, th - 2);
+        tCtx.stroke();
+      }
+      const isHover = hoverCoord?.x === x;
+      if (isHover) {
+        tCtx.fillStyle = 'rgba(220, 238, 250, 0.16)';
+        tCtx.fillRect(x * cellW + 1, 2, cellW - 2, th - 4);
+      }
       const label = colLabel(x);
       const fontPx = label.length > 1 ? Math.round(baseTopFont * 0.8) : baseTopFont;
       tCtx.font = `700 ${fontPx}px "JetBrains Mono", monospace`;
-      const isHover = hoverCoord?.x === x;
       tCtx.fillStyle = isHover ? hoverTextColor : this.currentTheme.axisText;
-      tCtx.fillText(label, (x + 0.5) * cellW, th * 0.52);
+      tCtx.fillText(label, (x + 0.5) * cellW, th * 0.53);
     }
     this.topAxisTex.needsUpdate = true;
 
-    // Left 1..22
+    // Left 1..30 flat translucent dark-slate bar with crisp dividers
     const lCtx = this.leftAxisCanvas.getContext('2d')!;
     const lw = this.leftAxisCanvas.width;
     const lh = this.leftAxisCanvas.height;
     lCtx.clearRect(0, 0, lw, lh);
+    lCtx.fillStyle = 'rgba(20, 33, 44, 0.58)';
+    lCtx.fillRect(0, 0, lw, lh);
+    lCtx.strokeStyle = 'rgba(228, 240, 248, 0.34)';
+    lCtx.lineWidth = 2;
+    lCtx.strokeRect(1, 1, lw - 2, lh - 2);
+
     const cellH = lh / this.boardHeight;
     lCtx.textAlign = 'center';
     lCtx.textBaseline = 'middle';
-    lCtx.font = `700 ${Math.round(Math.min(34, cellH * 0.52))}px "JetBrains Mono", monospace`;
+    lCtx.font = `700 ${Math.round(Math.min(34, cellH * 0.54))}px "JetBrains Mono", monospace`;
 
     for (let y = 0; y < this.boardHeight; y += 1) {
+      if (y > 0) {
+        const dy = Math.round(y * cellH);
+        lCtx.beginPath();
+        lCtx.moveTo(2, dy);
+        lCtx.lineTo(lw - 2, dy);
+        lCtx.stroke();
+      }
       const isHover = hoverCoord?.y === y;
+      if (isHover) {
+        lCtx.fillStyle = 'rgba(220, 238, 250, 0.16)';
+        lCtx.fillRect(2, y * cellH + 1, lw - 4, cellH - 2);
+      }
       lCtx.fillStyle = isHover ? hoverTextColor : this.currentTheme.axisText;
       lCtx.fillText(String(y + 1), lw * 0.5, (y + 0.5) * cellH);
     }
@@ -582,18 +677,21 @@ export class BoardScene3D {
       );
     }
 
-    // Generate lightweight procedural PMREM environment map for metallic PBR reflections
-    const envScene = new THREE.Scene();
-    const envSky = new THREE.Mesh(
-      new THREE.SphereGeometry(10, 12, 8),
-      this.skyMaterial
-    );
-    envScene.add(envSky);
-    const prevTarget = this.envRenderTarget;
-    this.envRenderTarget = this.pmremGenerator.fromScene(envScene, 0.04);
-    this.scene.environment = this.envRenderTarget.texture;
-    envSky.geometry.dispose();
-    if (prevTarget) prevTarget.dispose();
+    // Generate restrained procedural PMREM environment map only if storm skybox isn't loaded yet
+    if (!this.skyboxTexture) {
+      const envScene = new THREE.Scene();
+      const envSky = new THREE.Mesh(
+        new THREE.SphereGeometry(10, 12, 8),
+        this.skyMaterial
+      );
+      envScene.add(envSky);
+      const prevTarget = this.envRenderTarget;
+      this.envRenderTarget = this.pmremGenerator.fromScene(envScene, 0.04);
+      this.scene.environment = this.envRenderTarget.texture;
+      envSky.geometry.dispose();
+      prevTarget?.dispose();
+    }
+    this.scene.environmentIntensity = 0.28;
 
     this.lastAxisHoverKey = '';
     this.redrawAxisLabels(null);
@@ -771,7 +869,7 @@ export class BoardScene3D {
       this.hasCompletedInitialSync && boardOwnerId !== this.lastBoardOwnerId;
     const allowSinkAnimation = this.hasCompletedInitialSync && !boardChanged;
 
-    const hash = `${boardOwnerId ?? ''}|${ships
+    const hash = `${boardOwnerId ?? ''}|v${getShipModelCacheVersion()}|${ships
       .map((s) => {
         const isSunk = 'isSunk' in s ? s.isSunk : true;
         const cellsSig = s.cells.map((c) => `${c.x},${c.y}`).join(';');
@@ -823,8 +921,10 @@ export class BoardScene3D {
         continue;
       }
 
+      const glbReadyUpgrade = Boolean(existing && !existing.usedGlb && hasShipGlbLoaded(s.shipClass));
       const needsRebuild =
         !existing ||
+        glbReadyUpgrade ||
         existing.orientation !== s.orientation ||
         existing.cellsSignature !== cellsSig ||
         existing.isFlagship !== isFlagship ||
@@ -834,7 +934,10 @@ export class BoardScene3D {
         const wasAfloat = Boolean(existing && !existing.isSunk);
         if (existing) {
           this.shipsGroup.remove(existing.root);
+          existing.bobGroup.clear();
+          existing.root.clear();
           existing.dispose();
+          this.shipInstances.delete(key);
         }
         const shouldPlaySink = allowSinkAnimation && isNewlySunk;
         const created = createShipInstance3D(
@@ -853,14 +956,24 @@ export class BoardScene3D {
       }
     }
 
-    // Remove ships no longer present
+    // Remove ships no longer present & strictly purge any orphaned child in shipsGroup
     this.shipInstances.forEach((inst, key) => {
       if (!activeKeys.has(key)) {
         this.shipsGroup.remove(inst.root);
+        inst.bobGroup.clear();
+        inst.root.clear();
         inst.dispose();
         this.shipInstances.delete(key);
       }
     });
+    const validRoots = new Set<THREE.Object3D>();
+    this.shipInstances.forEach((inst) => validRoots.add(inst.root));
+    for (let i = this.shipsGroup.children.length - 1; i >= 0; i -= 1) {
+      const child = this.shipsGroup.children[i]!;
+      if (!validRoots.has(child)) {
+        this.shipsGroup.remove(child);
+      }
+    }
 
     this.lastBoardOwnerId = boardOwnerId;
     this.hasCompletedInitialSync = true;

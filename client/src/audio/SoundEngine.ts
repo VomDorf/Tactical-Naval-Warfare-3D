@@ -110,31 +110,57 @@ const SYNTH_HANDLERS: Record<SoundId, (synth: SynthContext) => void> = {
   uiClick: synthUiClick
 };
 
+const AUDIO_ASSET_VERSION = 'hd2';
+
 /**
- * Royalty-free (CC0 / Public Domain) naval warfare samples under `client/public/sfx/`.
- * Loaded asynchronously; seamlessly falls back to Web Audio synths if unavailable.
+ * Next-level 44.1 kHz naval warfare audio suite under `client/public/assets/audio/` (.ogg)
+ * with legacy fallback under `client/public/sfx/`.
+ * Supports multiple variants per SoundId (random selection + ±4% pitch variation).
  */
-const SAMPLE_FILE_MAP: Partial<Record<SoundId, string>> = {
-  cannonFire: 'sfx/cannon.mp3',
-  shellWhistle: 'sfx/whistle.mp3',
-  hitExplosion: 'sfx/hit_steel.mp3',
-  waterSplash: 'sfx/splash.mp3',
-  shipSunk: 'sfx/sunk.mp3',
-  shipRepair: 'sfx/repair.mp3',
-  sonarPing: 'sfx/sonar.mp3'
+const SAMPLE_FILE_MAP: Partial<Record<SoundId, readonly string[]>> = {
+  cannonFire: [
+    `assets/audio/cannon_01.ogg?v=${AUDIO_ASSET_VERSION}`,
+    `assets/audio/cannon_02.ogg?v=${AUDIO_ASSET_VERSION}`,
+    `assets/audio/cannon_03.ogg?v=${AUDIO_ASSET_VERSION}`
+  ],
+  shellWhistle: ['sfx/whistle.mp3'],
+  hitExplosion: [
+    `assets/audio/hit_01.ogg?v=${AUDIO_ASSET_VERSION}`,
+    `assets/audio/hit_02.ogg?v=${AUDIO_ASSET_VERSION}`,
+    `assets/audio/hit_03.ogg?v=${AUDIO_ASSET_VERSION}`
+  ],
+  waterSplash: [
+    `assets/audio/splash_01.ogg?v=${AUDIO_ASSET_VERSION}`,
+    `assets/audio/splash_02.ogg?v=${AUDIO_ASSET_VERSION}`,
+    `assets/audio/splash_03.ogg?v=${AUDIO_ASSET_VERSION}`
+  ],
+  shipSunk: [`assets/audio/ship_sinking.ogg?v=${AUDIO_ASSET_VERSION}`],
+  shipRepair: ['sfx/repair.mp3'],
+  sonarPing: [`assets/audio/sonar_ping.ogg?v=${AUDIO_ASSET_VERSION}`]
 };
 
-const OCEAN_SAMPLE_PATH = 'sfx/ocean.mp3';
+const OCEAN_SAMPLE_PATHS = [
+  `assets/audio/ocean_ambient.ogg?v=${AUDIO_ASSET_VERSION}`,
+  'sfx/ocean.mp3'
+] as const;
 
-/** Per-effect gain trim & reverb send balance for cohesive combat mix. */
+/** Subtle, rare maritime ambient one-shots scheduled every ~18-40s with light stereo pan. */
+const AMBIENT_ONESHOT_PATHS = [
+  `assets/audio/amb_seagulls.ogg?v=${AUDIO_ASSET_VERSION}`,
+  `assets/audio/amb_hull_creak.ogg?v=${AUDIO_ASSET_VERSION}`,
+  `assets/audio/amb_distant_sonar.ogg?v=${AUDIO_ASSET_VERSION}`,
+  `assets/audio/amb_water_lap.ogg?v=${AUDIO_ASSET_VERSION}`
+] as const;
+
+/** Per-effect gain trim & reverb send balance for punchy, clear combat mix. */
 const SAMPLE_MIX_TRIM: Partial<Record<SoundId, { gain: number; reverb: number }>> = {
-  cannonFire: { gain: 0.92, reverb: 0.22 },
+  cannonFire: { gain: 0.98, reverb: 0.16 },
   shellWhistle: { gain: 0.42, reverb: 0.12 },
-  hitExplosion: { gain: 0.95, reverb: 0.25 },
-  waterSplash: { gain: 0.82, reverb: 0.18 },
-  shipSunk: { gain: 0.96, reverb: 0.3 },
-  shipRepair: { gain: 0.94, reverb: 0.24 },
-  sonarPing: { gain: 0.72, reverb: 0.28 }
+  hitExplosion: { gain: 0.98, reverb: 0.20 },
+  waterSplash: { gain: 0.88, reverb: 0.14 },
+  shipSunk: { gain: 0.98, reverb: 0.24 },
+  shipRepair: { gain: 0.94, reverb: 0.22 },
+  sonarPing: { gain: 0.76, reverb: 0.24 }
 };
 
 interface OceanAmbienceNodes {
@@ -170,8 +196,12 @@ export class SoundEngine implements SoundEngineApi {
   private ambienceNodes: OceanAmbienceNodes | null = null;
   private ambienceRequested = false;
 
-  private sampleBuffers = new Map<SoundId, AudioBuffer | null>();
+  private sampleBuffers = new Map<SoundId, AudioBuffer[]>();
+  private lastVariantIndex = new Map<SoundId, number>();
   private oceanBuffer: AudioBuffer | null | undefined = undefined;
+  private ambientOneShotBuffers: AudioBuffer[] = [];
+  private lastAmbientOneShotIdx = -1;
+  private ambientOneShotTimer: number | null = null;
   private samplesLoading = false;
 
   private unlocked = false;
@@ -294,7 +324,11 @@ export class SoundEngine implements SoundEngineApi {
     this.pinkNoiseBuffer = null;
     this.saturatorCurve = null;
     this.sampleBuffers.clear();
+    this.lastVariantIndex.clear();
     this.oceanBuffer = undefined;
+    this.ambientOneShotBuffers = [];
+    this.lastAmbientOneShotIdx = -1;
+    this.clearAmbientOneShotTimer();
     this.samplesLoading = false;
   }
 
@@ -321,18 +355,28 @@ export class SoundEngine implements SoundEngineApi {
     }
     this.samplesLoading = true;
 
-    const entries = Object.entries(SAMPLE_FILE_MAP) as Array<[SoundId, string]>;
-    for (const [id, relPath] of entries) {
+    const entries = Object.entries(SAMPLE_FILE_MAP) as Array<[SoundId, readonly string[]]>;
+    for (const [id, paths] of entries) {
       if (this.sampleBuffers.has(id)) continue;
-      this.fetchAndDecode(ctx, relPath).then((decoded) => {
-        this.sampleBuffers.set(id, decoded);
-      });
+      this.sampleBuffers.set(id, []);
+      for (const relPath of paths) {
+        this.fetchAndDecode(ctx, relPath).then((decoded) => {
+          if (!decoded) return;
+          const list = this.sampleBuffers.get(id);
+          if (list) list.push(decoded);
+        });
+      }
     }
 
     if (this.oceanBuffer === undefined) {
-      this.fetchAndDecode(ctx, OCEAN_SAMPLE_PATH).then((decoded) => {
+      (async () => {
+        let decoded: AudioBuffer | null = null;
+        for (const relPath of OCEAN_SAMPLE_PATHS) {
+          decoded = await this.fetchAndDecode(ctx, relPath);
+          if (decoded) break;
+        }
         this.oceanBuffer = decoded;
-        // If ambience is already playing on pink-noise fallback, seamlessly swap to real ocean.mp3
+        // If ambience is already playing on pink-noise fallback, seamlessly swap to real ocean loop
         if (
           decoded &&
           this.ambienceRequested &&
@@ -344,7 +388,87 @@ export class SoundEngine implements SoundEngineApi {
           this.stopAmbienceNodes();
           this.createAmbienceGraph(ctx, this.oceanBus);
         }
+      })();
+    }
+
+    // Preload subtle rare maritime background one-shots (seagulls, hull creak, distant sonar, water lap)
+    for (const relPath of AMBIENT_ONESHOT_PATHS) {
+      this.fetchAndDecode(ctx, relPath).then((decoded) => {
+        if (!decoded || this.ctx !== ctx) return;
+        this.ambientOneShotBuffers.push(decoded);
+        if (this.ambienceRequested && this.ambientOneShotTimer === null) {
+          this.scheduleNextAmbientOneShot(true);
+        }
       });
+    }
+  }
+
+  private clearAmbientOneShotTimer(): void {
+    if (this.ambientOneShotTimer !== null && typeof window !== 'undefined') {
+      window.clearTimeout(this.ambientOneShotTimer);
+    }
+    this.ambientOneShotTimer = null;
+  }
+
+  private scheduleNextAmbientOneShot(isInitial = false): void {
+    if (typeof window === 'undefined') return;
+    this.clearAmbientOneShotTimer();
+    if (!this.ambienceRequested) return;
+
+    // Gentle randomized interval: 18-40s between ambient one-shots (initial 12-22s)
+    const delayMs = isInitial
+      ? 12000 + Math.random() * 10000
+      : 18000 + Math.random() * 22000;
+
+    this.ambientOneShotTimer = window.setTimeout(() => {
+      this.ambientOneShotTimer = null;
+      if (!this.ambienceRequested) return;
+      this.triggerAmbientOneShot();
+      this.scheduleNextAmbientOneShot(false);
+    }, delayMs);
+  }
+
+  private triggerAmbientOneShot(): void {
+    if (
+      !this.ctx ||
+      !this.oceanBus ||
+      this.ctx.state !== 'running' ||
+      this.ambienceMuted ||
+      this.ambienceVolume <= 0 ||
+      this.ambientOneShotBuffers.length === 0
+    ) {
+      return;
+    }
+
+    try {
+      const count = this.ambientOneShotBuffers.length;
+      let idx = Math.floor(Math.random() * count);
+      if (count > 1 && idx === this.lastAmbientOneShotIdx) {
+        idx = (idx + 1 + Math.floor(Math.random() * (count - 1))) % count;
+      }
+      this.lastAmbientOneShotIdx = idx;
+      const buf = this.ambientOneShotBuffers[idx]!;
+
+      const src = this.ctx.createBufferSource();
+      src.buffer = buf;
+      src.playbackRate.value = 0.96 + Math.random() * 0.08;
+
+      // Subtle low level riding gently over the quiet ocean bed
+      const gain = this.ctx.createGain();
+      gain.gain.value = 0.30 + Math.random() * 0.14;
+
+      src.connect(gain);
+      if (typeof this.ctx.createStereoPanner === 'function') {
+        const panner = this.ctx.createStereoPanner();
+        panner.pan.value = (Math.random() * 2 - 1) * 0.65;
+        gain.connect(panner);
+        panner.connect(this.oceanBus);
+      } else {
+        gain.connect(this.oceanBus);
+      }
+      src.start(this.ctx.currentTime);
+    } catch {
+      // Non-fatal ambient detail
     }
   }
 
@@ -352,8 +476,8 @@ export class SoundEngine implements SoundEngineApi {
     if (this.ambienceMuted || this.ambienceVolume <= 0) {
       return 0;
     }
-    // Gentle headroom curve so ocean ambience sits naturally beneath combat SFX
-    return this.ambienceVolume * 0.48;
+    // Calm, unobtrusive headroom so peaceful sea swells sit softly beneath combat SFX
+    return this.ambienceVolume * 0.24;
   }
 
   private createAmbienceGraph(ctx: AudioContext, oceanBus: GainNode): void {
@@ -490,6 +614,9 @@ export class SoundEngine implements SoundEngineApi {
       if (this.ambienceRequested && !this.ambienceNodes && this.oceanBus) {
         this.createAmbienceGraph(ctx, this.oceanBus);
       }
+      if (this.ambienceRequested && this.ambientOneShotTimer === null) {
+        this.scheduleNextAmbientOneShot(true);
+      }
     } catch {
       // Keep unlock strictly safe
     }
@@ -498,14 +625,18 @@ export class SoundEngine implements SoundEngineApi {
   startAmbience(): void {
     this.ambienceRequested = true;
     const synth = this.ensureContext();
-    if (!synth || this.ambienceNodes) return;
-    if (this.oceanBus) {
+    if (!synth) return;
+    if (!this.ambienceNodes && this.oceanBus) {
       this.createAmbienceGraph(synth.ctx, this.oceanBus);
+    }
+    if (this.ambientOneShotTimer === null) {
+      this.scheduleNextAmbientOneShot(true);
     }
   }
 
   stopAmbience(): void {
     this.ambienceRequested = false;
+    this.clearAmbientOneShotTimer();
     this.stopAmbienceNodes();
   }
 
@@ -529,13 +660,20 @@ export class SoundEngine implements SoundEngineApi {
         }
       }
 
-      const sample = this.sampleBuffers.get(id);
-      if (sample) {
+      const variants = this.sampleBuffers.get(id);
+      if (variants && variants.length > 0) {
+        let pickIdx = Math.floor(Math.random() * variants.length);
+        if (variants.length > 1 && this.lastVariantIndex.get(id) === pickIdx) {
+          pickIdx = (pickIdx + 1 + Math.floor(Math.random() * (variants.length - 1))) % variants.length;
+        }
+        this.lastVariantIndex.set(id, pickIdx);
+        const sample = variants[pickIdx]!;
+
         const src = synth.ctx.createBufferSource();
         src.buffer = sample;
 
-        // Subtle ±5% pitch variation so repeated combat shots feel organic
-        src.playbackRate.value = 0.95 + Math.random() * 0.1;
+        // Minimal ±4% pitch variation so repeated combat shots stay clear & punchy
+        src.playbackRate.value = 0.96 + Math.random() * 0.08;
 
         const trim = SAMPLE_MIX_TRIM[id] ?? { gain: 0.9, reverb: 0.2 };
         const g = synth.ctx.createGain();

@@ -4,6 +4,20 @@ All notable changes to **Tactical Naval Warfare 3D** are documented in this file
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.3.0] - 2026-12-27
+
+### Added
+- **Hard-Surface 3D Warship Fleet (`.glb` + Draco + Steel PBR):** Dedicated Draco-compressed 3D warship models (`cvn`, `bb`, `cg`, `ssn`, `ddg`) loaded via `GLTFLoader` and `DRACOLoader` with shared PBR steel textures (`albedo`, `normal`, `roughness`), per-instance cloned materials, and automatic procedural PBR fallback.
+- **Overhauled 3D Ocean Shader & 360° Storm Skybox:** 3-layer drifting tileable water normal map (`water_normal.webp`) for crisp North Atlantic capillary waves, fine wave-facet sun glints, restrained Fresnel reflections, shallow island caustics, and an equirectangular storm skybox (`skybox_storm.webp`) blended across all 4 arena themes.
+- **44.1 kHz Maritime Audio Suite:** Multi-variant `.ogg` combat SFX (`cannon`, `hit`, `splash`, `ship_sinking`, `sonar_ping`) with non-repeating random selection and ±4% pitch variation, seamless ocean ambient loop (`ocean_ambient.ogg`), and stereo-panned maritime background one-shots (seagulls, hull creaks, distant sonar, water lapping) with procedural Web Audio fallback.
+
+### Changed
+- **Waterline Wakes & Hull Normalization:** Replaced wide foam patches with razor-fine waterline bow waves and twin V-Kelvin stern wake trails; tightened exact-fit bounding-box waterline alignment and orientation-aware wave-slope bobbing across all 4 ship rotations.
+- **Arena Theme Lighting & Tactical Grid:** Retuned lighting and atmosphere presets for *Classic Ocean*, *Caribbean Atoll*, *Arctic Sea*, and *Sunset Fleet*, with crisp semi-transparent grid lines directly over the water surface.
+
+### Fixed
+- **Fractured Sunk Ship Shading:** Disabled stale `vertexColors` on clipped sunken ship halves so broken wrecks render properly instead of black.
+
 ## [1.2.0] - 2026-12-27
 
 ### Added
