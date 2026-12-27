@@ -14,6 +14,8 @@ import type {
 import type { TimestampedBattleEvent } from '../../state/useGameStore.js';
 import { useI18n } from '../../i18n/LanguageContext.js';
 import { useArenaTheme } from '../../themes/arenaThemes.js';
+import type { BoardColorPalette } from '../../themes/boardColors.js';
+import { useVisualEffects } from '../../themes/visualEffects.js';
 import type { GhostCellOverlay } from './boardRenderer.js';
 import { BoardScene3D, type CameraViewSnapshot } from './three/BoardScene3D.js';
 
@@ -35,6 +37,7 @@ export interface BoardViewportProps {
   subtitle?: string;
   fullBleed?: boolean;
   perspectiveMode?: 'target' | 'own';
+  boardPalette?: BoardColorPalette | null;
   terrain: TerrainState;
   ships?: ReadonlyArray<PlacedShipDto | SunkShipDto>;
   revealedCells?: ReadonlyArray<RevealedCellDto>;
@@ -74,6 +77,7 @@ export function BoardViewport({
   subtitle,
   fullBleed = false,
   perspectiveMode,
+  boardPalette = null,
   terrain,
   ships = [],
   revealedCells = [],
@@ -111,8 +115,11 @@ export function BoardViewport({
 
   const { t } = useI18n();
   const { theme } = useArenaTheme();
+  const { settings: visualEffects } = useVisualEffects();
   const themeRef = useRef(theme);
   themeRef.current = theme;
+  const visualEffectsRef = useRef(visualEffects);
+  visualEffectsRef.current = visualEffects;
 
   const [camView, setCamView] = useState<CameraViewSnapshot>({
     zoomPercent: 100,
@@ -167,7 +174,8 @@ export function BoardViewport({
     flagshipShieldActive,
     jammingActive,
     suppressHoverReticle,
-    viewerId
+    viewerId,
+    boardPalette
   });
   renderDataRef.current = {
     terrain,
@@ -184,7 +192,8 @@ export function BoardViewport({
     flagshipShieldActive,
     jammingActive,
     suppressHoverReticle,
-    viewerId
+    viewerId,
+    boardPalette
   };
 
   // Mount & cleanly dispose a single Three.js WebGL scene per board dimension
@@ -220,7 +229,8 @@ export function BoardViewport({
         dt,
         {
           ...d,
-          hoverCoord: hoverCoordRef.current
+          hoverCoord: hoverCoordRef.current,
+          visualEffects: visualEffectsRef.current
         },
         themeRef.current
       );

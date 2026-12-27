@@ -16,6 +16,10 @@ import {
   type SupplyCrateDto
 } from '@schiffe/shared';
 import type { ArenaTheme } from '../../../themes/arenaThemes.js';
+import {
+  DEFAULT_VISUAL_EFFECTS,
+  type VisualEffectSettings
+} from '../../../themes/visualEffects.js';
 import type { GhostCellOverlay, GhostTone } from '../boardRenderer.js';
 import { sampleWaveHeight } from './waterShader3D.js';
 
@@ -120,10 +124,14 @@ interface FloatingItem {
 }
 
 interface HitMarkerAnim {
-  flameA: THREE.Mesh;
-  flameB: THREE.Mesh;
-  pinHead: THREE.Mesh;
-  halo: THREE.Mesh;
+  style: VisualEffectSettings['hitStyle'];
+  flameA?: THREE.Mesh;
+  flameB?: THREE.Mesh;
+  pinHead?: THREE.Mesh;
+  halo?: THREE.Mesh;
+  emberCore?: THREE.Mesh;
+  smokePuffs?: THREE.Mesh[];
+  sparks?: THREE.Mesh[];
   phase: number;
 }
 
@@ -181,7 +189,50 @@ export class TerrainAndMarkers3D {
   private readonly missBuoyBaseGeo = new THREE.CylinderGeometry(0.16, 0.2, 0.1, 14);
   private readonly missBuoyCapGeo = new THREE.SphereGeometry(0.11, 12, 10);
   private readonly missRingGeo = new THREE.RingGeometry(0.22, 0.29, 20);
+  private readonly cleanOuterRingGeo = new THREE.RingGeometry(0.26, 0.37, 28);
+  private readonly cleanInnerDiscGeo = new THREE.CircleGeometry(0.16, 20);
+  private readonly missRippleInnerGeo = new THREE.RingGeometry(0.11, 0.16, 20);
+  private readonly missCrossBarGeo = new THREE.BoxGeometry(0.56, 0.025, 0.085);
+  private readonly missFoamPlaneGeo = new THREE.PlaneGeometry(0.68, 0.68);
+  private readonly smokePuffGeo = new THREE.SphereGeometry(0.11, 8, 6);
+  private readonly sparkGeo = new THREE.OctahedronGeometry(0.032, 0);
   private readonly ghostTileGeo = new THREE.PlaneGeometry(0.92, 0.92);
+
+  private readonly sharedGeos = new Set<THREE.BufferGeometry>();
+  private readonly sharedMats = new Set<THREE.Material>();
+  private readonly foamTexture: THREE.CanvasTexture;
+
+  private readonly cleanRingMat = new THREE.MeshBasicMaterial({
+    color: 0xd9383a,
+    transparent: true,
+    opacity: 0.9,
+    side: THREE.DoubleSide,
+    depthWrite: false
+  });
+  private readonly cleanEmberMat = new THREE.MeshStandardMaterial({
+    color: 0x451214,
+    emissive: 0xd97706,
+    emissiveIntensity: 0.9,
+    roughness: 0.65,
+    metalness: 0.2
+  });
+  private readonly smokeDarkMat = new THREE.MeshBasicMaterial({
+    color: 0x1e242c,
+    transparent: true,
+    opacity: 0.48,
+    depthWrite: false
+  });
+  private readonly sparkMat = new THREE.MeshBasicMaterial({
+    color: 0xfde047,
+    transparent: true,
+    opacity: 0.95
+  });
+  private readonly missCrossMat = new THREE.MeshBasicMaterial({
+    color: 0xcbd5e1,
+    transparent: true,
+    opacity: 0.78
+  });
+  private readonly missFoamMat: THREE.MeshBasicMaterial;
 
   private readonly hitRedMat = new THREE.MeshStandardMaterial({
     color: 0xff2e2e,
@@ -240,7 +291,81 @@ export class TerrainAndMarkers3D {
 
     this.haloRingGeo.rotateX(-Math.PI / 2);
     this.missRingGeo.rotateX(-Math.PI / 2);
+    this.cleanOuterRingGeo.rotateX(-Math.PI / 2);
+    this.cleanInnerDiscGeo.rotateX(-Math.PI / 2);
+    this.missRippleInnerGeo.rotateX(-Math.PI / 2);
+    this.missFoamPlaneGeo.rotateX(-Math.PI / 2);
     this.ghostTileGeo.rotateX(-Math.PI / 2);
+
+    // Procedural soft seafoam radial texture for the 'foam' miss marker style
+    const foamCanvas = document.createElement('canvas');
+    foamCanvas.width = 128;
+    foamCanvas.height = 128;
+    const fCtx = foamCanvas.getContext('2d')!;
+    const grad = fCtx.createRadialGradient(64, 64, 8, 64, 64, 60);
+    grad.addColorStop(0, 'rgba(241, 248, 255, 0.68)');
+    grad.addColorStop(0.45, 'rgba(219, 234, 254, 0.42)');
+    grad.addColorStop(0.78, 'rgba(186, 230, 253, 0.16)');
+    grad.addColorStop(1, 'rgba(186, 230, 253, 0)');
+    fCtx.fillStyle = grad;
+    fCtx.fillRect(0, 0, 128, 128);
+    // Add a few delicate foam bubbles
+    fCtx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+    for (let i = 0; i < 14; i += 1) {
+      const ang = (i / 14) * Math.PI * 2;
+      const rad = 14 + (i % 4) * 9;
+      fCtx.beginPath();
+      fCtx.arc(64 + Math.cos(ang) * rad, 64 + Math.sin(ang) * rad, 2.2 + (i % 3), 0, Math.PI * 2);
+      fCtx.fill();
+    }
+    this.foamTexture = new THREE.CanvasTexture(foamCanvas);
+    this.foamTexture.colorSpace = THREE.SRGBColorSpace;
+    this.missFoamMat = new THREE.MeshBasicMaterial({
+      map: this.foamTexture,
+      transparent: true,
+      opacity: 0.72,
+      side: THREE.DoubleSide,
+      depthWrite: false
+    });
+
+    for (const g of [
+      this.pinStemGeo,
+      this.pinHeadGeo,
+      this.haloRingGeo,
+      this.flameGeo,
+      this.emberBaseGeo,
+      this.missBuoyBaseGeo,
+      this.missBuoyCapGeo,
+      this.missRingGeo,
+      this.cleanOuterRingGeo,
+      this.cleanInnerDiscGeo,
+      this.missRippleInnerGeo,
+      this.missCrossBarGeo,
+      this.missFoamPlaneGeo,
+      this.smokePuffGeo,
+      this.sparkGeo,
+      this.ghostTileGeo
+    ]) {
+      this.sharedGeos.add(g);
+    }
+    for (const m of [
+      this.hitRedMat,
+      this.hitFlameMat,
+      this.hitCoreFlameMat,
+      this.hitEmberMat,
+      this.hitHaloMat,
+      this.missSilverMat,
+      this.missCollarMat,
+      this.missRingMat,
+      this.cleanRingMat,
+      this.cleanEmberMat,
+      this.smokeDarkMat,
+      this.sparkMat,
+      this.missCrossMat,
+      this.missFoamMat
+    ]) {
+      this.sharedMats.add(m);
+    }
 
     // Tactical row & column hover highlight strips across the water surface
     const stripMat = new THREE.MeshBasicMaterial({
@@ -869,28 +994,35 @@ export class TerrainAndMarkers3D {
 
   /**
    * Synchronize permanent 3D markers for all revealed cells & ship hits.
-   * Cells whose projectile is currently mid-air (`suppressedKeys`) are held back
-   * until the exact moment of impact so sound, VFX & marker reveal align.
+   * - Cells belonging to any fully sunk ship are kept completely free of hit flames/pins
+   *   so the exact-fit 3D sunken ship wreck stands out cleanly.
+   * - Live-switchable hitStyle & missStyle with leak-free disposal of per-marker geometries/materials.
    */
   public syncRevealedMarkers(
     revealedCells: ReadonlyArray<RevealedCellDto>,
     ships: ReadonlyArray<PlacedShipDto | SunkShipDto>,
     suppressedKeys: ReadonlySet<string>,
-    repairedCoords: ReadonlyArray<Coord> = []
+    repairedCoords: ReadonlyArray<Coord> = [],
+    visualEffects: VisualEffectSettings = DEFAULT_VISUAL_EFFECTS
   ): void {
-    // Merge revealedCells + own ship hits (in case a board shows ship.hits)
     const merged = new Map<string, { coord: Coord; state: RevealedCellDto['state']; onShip: boolean }>();
 
     const shipCellSet = new Set<string>();
+    const sunkShipCellSet = new Set<string>();
     for (const s of ships) {
+      const shipIsSunk = 'isSunk' in s ? s.isSunk : true;
       for (const c of s.cells) {
-        shipCellSet.add(coordKey(c));
+        const k = coordKey(c);
+        shipCellSet.add(k);
+        if (shipIsSunk) {
+          sunkShipCellSet.add(k);
+        }
       }
-      if ('hits' in s) {
+      if ('hits' in s && !s.isSunk) {
         for (const h of s.hits) {
           const k = coordKey(h);
-          if (!suppressedKeys.has(k)) {
-            merged.set(k, { coord: h, state: s.isSunk ? 'sunk' : 'hit', onShip: true });
+          if (!suppressedKeys.has(k) && !sunkShipCellSet.has(k)) {
+            merged.set(k, { coord: h, state: 'hit', onShip: true });
           }
         }
       }
@@ -899,6 +1031,10 @@ export class TerrainAndMarkers3D {
     for (const cell of revealedCells) {
       const k = coordKey(cell.coord);
       if (suppressedKeys.has(k)) continue;
+      // Never place hit flames or markers on cells of an already-sunk ship
+      if (cell.state === 'sunk' || sunkShipCellSet.has(k)) {
+        continue;
+      }
       merged.set(k, {
         coord: cell.coord,
         state: cell.state,
@@ -909,7 +1045,7 @@ export class TerrainAndMarkers3D {
     // Add persistent golden/emerald repaired target markers for cells that were repaired and not yet re-hit
     for (const rc of repairedCoords) {
       const k = coordKey(rc);
-      if (suppressedKeys.has(k)) continue;
+      if (suppressedKeys.has(k) || sunkShipCellSet.has(k)) continue;
       const existing = merged.get(k);
       if (!existing || (existing.state !== 'hit' && existing.state !== 'sunk' && existing.state !== 'mine_triggered')) {
         merged.set(k, {
@@ -920,79 +1056,206 @@ export class TerrainAndMarkers3D {
       }
     }
 
-    const hashParts: string[] = [];
+    const hashParts: string[] = [`${visualEffects.hitStyle}:${visualEffects.missStyle}`];
     merged.forEach((v, k) => hashParts.push(`${k}:${v.state}:${v.onShip ? 1 : 0}`));
     hashParts.sort();
     const hash = hashParts.join('|');
     if (hash === this.lastMarkersHash) return;
     this.lastMarkersHash = hash;
 
-    // Clear previous marker meshes without disposing shared geometries/materials
+    // Cleanly dispose any non-shared per-marker geometries & materials before rebuilding
     while (this.markersGroup.children.length > 0) {
-      this.markersGroup.remove(this.markersGroup.children[0]!);
+      const child = this.markersGroup.children[0]!;
+      this.markersGroup.remove(child);
+      child.traverse((obj) => {
+        const mesh = obj as THREE.Mesh;
+        if (mesh.isMesh) {
+          if (mesh.geometry && !this.sharedGeos.has(mesh.geometry)) {
+            mesh.geometry.dispose();
+          }
+          const mat = mesh.material;
+          if (Array.isArray(mat)) {
+            for (const m of mat) {
+              if (!this.sharedMats.has(m)) m.dispose();
+            }
+          } else if (mat && !this.sharedMats.has(mat)) {
+            mat.dispose();
+          }
+        }
+      });
     }
     this.hitAnims = [];
     this.repairAnims = [];
+
+    const { hitStyle, missStyle } = visualEffects;
 
     merged.forEach(({ coord, state, onShip }) => {
       const { x, z } = gridToWorld(coord, this.boardWidth, this.boardHeight);
       const phase = cellHash(coord.x, coord.y, 13) * Math.PI * 2;
       const baseY = onShip ? 0.24 : 0.05;
 
-      if (state === 'hit' || state === 'sunk' || state === 'mine_triggered') {
+      if (state === 'hit' || state === 'mine_triggered') {
         const g = new THREE.Group();
         g.position.set(x, baseY, z);
 
-        // Glowing wreck-fire ember bed
-        const ember = new THREE.Mesh(this.emberBaseGeo, this.hitEmberMat);
-        ember.position.y = 0.03;
-        g.add(ember);
+        if (hitStyle === 'clean') {
+          // 1. Clean & Tactical (Default): crisp dark-red/amber tactical ring + subtle low ember disc
+          const halo = new THREE.Mesh(this.cleanOuterRingGeo, this.cleanRingMat);
+          halo.position.y = 0.06;
+          g.add(halo);
 
-        // Animated flickering 3D flames
-        const flameA = new THREE.Mesh(this.flameGeo, this.hitFlameMat);
-        flameA.position.y = 0.21;
-        g.add(flameA);
+          const emberCore = new THREE.Mesh(this.cleanInnerDiscGeo, this.cleanEmberMat);
+          emberCore.position.y = 0.055;
+          g.add(emberCore);
 
-        const flameB = new THREE.Mesh(this.flameGeo, this.hitCoreFlameMat);
-        flameB.scale.set(0.62, 0.72, 0.62);
-        flameB.position.set(0.03, 0.18, -0.02);
-        g.add(flameB);
+          const smoke = new THREE.Mesh(this.smokePuffGeo, this.smokeDarkMat);
+          smoke.scale.setScalar(0.52);
+          smoke.position.set(0, 0.14, 0);
+          g.add(smoke);
 
-        // Permanent luminous red tactical 3D pin + halo ring (unmistakable from any angle)
-        const stem = new THREE.Mesh(this.pinStemGeo, this.hitRedMat);
-        stem.position.y = 0.26;
-        g.add(stem);
+          this.hitAnims.push({ style: 'clean', halo, emberCore, smokePuffs: [smoke], phase });
+        } else if (hitStyle === 'beacon') {
+          // 2. Minimal Pin (Boardgame): clean 3D red tactical pin + subtle halo, zero flames
+          const stem = new THREE.Mesh(this.pinStemGeo, this.hitRedMat);
+          stem.scale.set(1, 0.88, 1);
+          stem.position.y = 0.2;
+          g.add(stem);
 
-        const pinHead = new THREE.Mesh(this.pinHeadGeo, this.hitRedMat);
-        pinHead.position.y = 0.54;
-        pinHead.castShadow = true;
-        g.add(pinHead);
+          const pinHead = new THREE.Mesh(this.pinHeadGeo, this.hitRedMat);
+          pinHead.position.y = 0.44;
+          pinHead.castShadow = true;
+          g.add(pinHead);
 
-        const halo = new THREE.Mesh(this.haloRingGeo, this.hitHaloMat);
-        halo.position.y = 0.09;
-        g.add(halo);
+          const halo = new THREE.Mesh(this.haloRingGeo, this.hitHaloMat);
+          halo.position.y = 0.055;
+          g.add(halo);
 
-        this.hitAnims.push({ flameA, flameB, pinHead, halo, phase });
+          this.hitAnims.push({ style: 'beacon', pinHead, halo, phase });
+        } else if (hitStyle === 'classic_fire') {
+          // 3. Classic Fire: medium flickering 3D flame + ember base + rising dark smoke puffs
+          const ember = new THREE.Mesh(this.emberBaseGeo, this.hitEmberMat);
+          ember.position.y = 0.03;
+          g.add(ember);
+
+          const flameA = new THREE.Mesh(this.flameGeo, this.hitFlameMat);
+          flameA.position.y = 0.2;
+          g.add(flameA);
+
+          const flameB = new THREE.Mesh(this.flameGeo, this.hitCoreFlameMat);
+          flameB.scale.set(0.6, 0.72, 0.6);
+          flameB.position.set(0.02, 0.17, -0.02);
+          g.add(flameB);
+
+          const halo = new THREE.Mesh(this.haloRingGeo, this.hitHaloMat);
+          halo.position.y = 0.06;
+          g.add(halo);
+
+          const smokePuffs: THREE.Mesh[] = [];
+          for (let s = 0; s < 2; s += 1) {
+            const puff = new THREE.Mesh(this.smokePuffGeo, this.smokeDarkMat);
+            puff.position.set((s - 0.5) * 0.05, 0.38 + s * 0.18, 0);
+            g.add(puff);
+            smokePuffs.push(puff);
+          }
+
+          this.hitAnims.push({ style: 'classic_fire', flameA, flameB, halo, smokePuffs, phase });
+        } else {
+          // 4. Cinema Inferno: large dramatic flames, rising sparks & heavy smoke column
+          const ember = new THREE.Mesh(this.emberBaseGeo, this.hitEmberMat);
+          ember.scale.set(1.22, 1.15, 1.22);
+          ember.position.y = 0.035;
+          g.add(ember);
+
+          const flameA = new THREE.Mesh(this.flameGeo, this.hitFlameMat);
+          flameA.scale.set(1.38, 1.55, 1.38);
+          flameA.position.y = 0.28;
+          g.add(flameA);
+
+          const flameB = new THREE.Mesh(this.flameGeo, this.hitCoreFlameMat);
+          flameB.scale.set(0.88, 1.15, 0.88);
+          flameB.position.set(0.03, 0.24, -0.02);
+          g.add(flameB);
+
+          const halo = new THREE.Mesh(this.haloRingGeo, this.hitHaloMat);
+          halo.scale.setScalar(1.18);
+          halo.position.y = 0.065;
+          g.add(halo);
+
+          const smokePuffs: THREE.Mesh[] = [];
+          for (let s = 0; s < 3; s += 1) {
+            const puff = new THREE.Mesh(this.smokePuffGeo, this.smokeDarkMat);
+            puff.position.set(0, 0.48 + s * 0.22, 0);
+            g.add(puff);
+            smokePuffs.push(puff);
+          }
+
+          const sparks: THREE.Mesh[] = [];
+          for (let sp = 0; sp < 3; sp += 1) {
+            const spark = new THREE.Mesh(this.sparkGeo, this.sparkMat);
+            spark.position.set(0, 0.35 + sp * 0.18, 0);
+            g.add(spark);
+            sparks.push(spark);
+          }
+
+          this.hitAnims.push({ style: 'inferno', flameA, flameB, halo, smokePuffs, sparks, phase });
+        }
+
         this.markersGroup.add(g);
       } else if (state === 'miss') {
         const g = new THREE.Group();
-        g.position.set(x, 0.03, z);
 
-        const base = new THREE.Mesh(this.missBuoyBaseGeo, this.missCollarMat);
-        base.position.y = 0.04;
-        base.castShadow = true;
-        g.add(base);
+        if (missStyle === 'ripple') {
+          // 1. Clean Ring (Default): fine, flat white-silver water ring on surface
+          g.position.set(x, 0.045, z);
+          const outer = new THREE.Mesh(this.missRingGeo, this.missRingMat);
+          outer.position.y = 0.015;
+          g.add(outer);
 
-        const cap = new THREE.Mesh(this.missBuoyCapGeo, this.missSilverMat);
-        cap.position.y = 0.13;
-        cap.castShadow = true;
-        g.add(cap);
+          const inner = new THREE.Mesh(this.missRippleInnerGeo, this.missRingMat);
+          inner.position.y = 0.016;
+          g.add(inner);
 
-        const ring = new THREE.Mesh(this.missRingGeo, this.missRingMat);
-        ring.position.y = 0.02;
-        g.add(ring);
+          g.userData = { wx: x, wz: z, baseY: 0.04, phase };
+        } else if (missStyle === 'cross') {
+          // 2. Tactical Cross (X): subtle flat naval X on water surface
+          g.position.set(x, 0.048, z);
+          const barA = new THREE.Mesh(this.missCrossBarGeo, this.missCrossMat);
+          barA.rotation.y = Math.PI / 4;
+          g.add(barA);
 
-        g.userData = { wx: x, wz: z, baseY: 0.02, phase };
+          const barB = new THREE.Mesh(this.missCrossBarGeo, this.missCrossMat);
+          barB.rotation.y = -Math.PI / 4;
+          g.add(barB);
+
+          g.userData = { wx: x, wz: z, baseY: 0.045, phase };
+        } else if (missStyle === 'buoy') {
+          // 3. Classic Buoy: small matte white-gray 3D marker buoy
+          g.position.set(x, 0.03, z);
+          const base = new THREE.Mesh(this.missBuoyBaseGeo, this.missCollarMat);
+          base.position.y = 0.04;
+          base.castShadow = true;
+          g.add(base);
+
+          const cap = new THREE.Mesh(this.missBuoyCapGeo, this.missSilverMat);
+          cap.position.y = 0.13;
+          cap.castShadow = true;
+          g.add(cap);
+
+          const ring = new THREE.Mesh(this.missRingGeo, this.missRingMat);
+          ring.position.y = 0.02;
+          g.add(ring);
+
+          g.userData = { wx: x, wz: z, baseY: 0.02, phase };
+        } else {
+          // 4. Seafoam Trace: soft subtle seafoam patch floating on water
+          g.position.set(x, 0.042, z);
+          const foam = new THREE.Mesh(this.missFoamPlaneGeo, this.missFoamMat);
+          foam.rotation.y = phase;
+          g.add(foam);
+
+          g.userData = { wx: x, wz: z, baseY: 0.038, phase };
+        }
+
         this.markersGroup.add(g);
       } else if (state === 'repaired') {
         // Persistent unmistakable golden/emerald "REPARIERT – BESCHIESSBAR" target marker (never white!)
@@ -1254,17 +1517,52 @@ export class TerrainAndMarkers3D {
       }
     }
 
-    // Animate permanent 3D hit flames & glowing tactical pins
+    // Animate permanent 3D hit markers according to active visual style
     for (let i = 0; i < this.hitAnims.length; i += 1) {
       const h = this.hitAnims[i]!;
-      const flickerA = 0.82 + Math.sin(timeSec * 14 + h.phase) * 0.24;
-      const flickerB = 0.78 + Math.cos(timeSec * 19 + h.phase * 1.7) * 0.28;
-      h.flameA.scale.set(0.95, flickerA, 0.95);
-      h.flameB.scale.set(0.62, flickerB * 0.8, 0.62);
-      h.pinHead.position.y = 0.54 + Math.sin(timeSec * 3.8 + h.phase) * 0.04;
-      h.pinHead.rotation.y = timeSec * 1.6 + h.phase;
-      const haloScale = 0.94 + Math.sin(timeSec * 4.2 + h.phase) * 0.1;
-      h.halo.scale.set(haloScale, 1, haloScale);
+      if (h.flameA) {
+        const baseScale = h.style === 'inferno' ? 1.4 : 0.95;
+        const heightMult = h.style === 'inferno' ? 1.55 : 1.0;
+        const flickerA = (0.82 + Math.sin(timeSec * 14 + h.phase) * 0.24) * heightMult;
+        h.flameA.scale.set(baseScale, flickerA, baseScale);
+      }
+      if (h.flameB) {
+        const baseScale = h.style === 'inferno' ? 0.88 : 0.6;
+        const heightMult = h.style === 'inferno' ? 1.2 : 0.78;
+        const flickerB = (0.78 + Math.cos(timeSec * 19 + h.phase * 1.7) * 0.28) * heightMult;
+        h.flameB.scale.set(baseScale, flickerB, baseScale);
+      }
+      if (h.pinHead) {
+        h.pinHead.position.y = 0.44 + Math.sin(timeSec * 3.4 + h.phase) * 0.03;
+        h.pinHead.rotation.y = timeSec * 1.4 + h.phase;
+      }
+      if (h.halo) {
+        const baseHalo = h.style === 'inferno' ? 1.18 : 1.0;
+        const haloScale = baseHalo * (0.95 + Math.sin(timeSec * 3.6 + h.phase) * 0.07);
+        h.halo.scale.set(haloScale, 1, haloScale);
+      }
+      if (h.smokePuffs) {
+        for (let s = 0; s < h.smokePuffs.length; s += 1) {
+          const puff = h.smokePuffs[s]!;
+          const cycle = (timeSec * (h.style === 'clean' ? 0.35 : 0.65) + h.phase + s * 0.37) % 1;
+          const maxRise = h.style === 'clean' ? 0.16 : h.style === 'inferno' ? 0.82 : 0.52;
+          const startY = h.style === 'clean' ? 0.09 : 0.32;
+          puff.position.y = startY + cycle * maxRise;
+          puff.position.x = Math.sin(timeSec * 2 + h.phase + s) * 0.06 * cycle;
+          const sc = (h.style === 'clean' ? 0.35 : h.style === 'inferno' ? 0.95 : 0.65) * (0.65 + cycle * 0.85);
+          puff.scale.setScalar(sc);
+        }
+      }
+      if (h.sparks) {
+        for (let sp = 0; sp < h.sparks.length; sp += 1) {
+          const spark = h.sparks[sp]!;
+          const cycle = (timeSec * 1.35 + h.phase * 1.3 + sp * 0.33) % 1;
+          const ang = h.phase + sp * 2.1 + timeSec * 3.2;
+          const rad = 0.06 + cycle * 0.22;
+          spark.position.set(Math.cos(ang) * rad, 0.22 + cycle * 0.72, Math.sin(ang) * rad);
+          spark.scale.setScalar(1 - cycle * 0.75);
+        }
+      }
     }
 
     // Animate persistent golden/emerald "REPARIERT – BESCHIESSBAR" target markers
@@ -1337,23 +1635,8 @@ export class TerrainAndMarkers3D {
       });
     }
 
-    this.pinStemGeo.dispose();
-    this.pinHeadGeo.dispose();
-    this.haloRingGeo.dispose();
-    this.flameGeo.dispose();
-    this.emberBaseGeo.dispose();
-    this.missBuoyBaseGeo.dispose();
-    this.missBuoyCapGeo.dispose();
-    this.missRingGeo.dispose();
-    this.ghostTileGeo.dispose();
-
-    this.hitRedMat.dispose();
-    this.hitFlameMat.dispose();
-    this.hitCoreFlameMat.dispose();
-    this.hitEmberMat.dispose();
-    this.hitHaloMat.dispose();
-    this.missSilverMat.dispose();
-    this.missCollarMat.dispose();
-    this.missRingMat.dispose();
+    this.sharedGeos.forEach((g) => g.dispose());
+    this.sharedMats.forEach((m) => m.dispose());
+    this.foamTexture.dispose();
   }
 }

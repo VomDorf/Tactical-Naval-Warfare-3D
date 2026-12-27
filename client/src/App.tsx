@@ -7,6 +7,7 @@ import { RoomStaging } from './components/lobby/RoomStaging.js';
 import { PlacementView } from './components/placement/PlacementView.js';
 import { useGameStore } from './state/useGameStore.js';
 import { ArenaThemeProvider } from './themes/arenaThemes.js';
+import { VisualEffectsProvider } from './themes/visualEffects.js';
 
 export function App() {
   const store = useGameStore();
@@ -14,7 +15,8 @@ export function App() {
   const [leaderboardOpen, setLeaderboardOpen] = useState(false);
 
   return (
-    <ArenaThemeProvider syncedThemeId={roomState?.modeConfig.arenaTheme ?? null}>
+    <VisualEffectsProvider>
+      <ArenaThemeProvider syncedThemeId={roomState?.modeConfig.arenaTheme ?? null}>
       <CicShell
         connected={store.connected}
         roomCode={roomState?.roomCode ?? null}
@@ -87,5 +89,6 @@ export function App() {
       />
       </CicShell>
     </ArenaThemeProvider>
+    </VisualEffectsProvider>
   );
 }

@@ -676,7 +676,44 @@ export const de = {
   'leaderboard.justNow': 'Gerade eben',
   'leaderboard.minutesAgo': 'vor {n} Min.',
   'leaderboard.hoursAgo': 'vor {n} Std.',
-  'leaderboard.daysAgo': 'vor {n} T.'
+  'leaderboard.daysAgo': 'vor {n} T.',
+
+  // Visual Effects / Optics Settings & Turn Banner
+  'header.opticsBtn': 'OPTIK',
+  'header.opticsAria': 'Treffer- und Fehlschuss-Optik anpassen',
+  'help.tabOptics': 'Optik & Effekte',
+  'optics.title': 'Treffer- & Fehlschuss-Optik',
+  'optics.intro':
+    'Wähle deinen bevorzugten 3D-Stil für Treffer und Fehlschüsse. Änderungen wirken sofort live auf das laufende Gefecht und werden lokal gespeichert.',
+  'optics.hitTitle': 'Treffer-Darstellung',
+  'optics.missTitle': 'Fehlschuss-Darstellung',
+  'optics.defaultBadge': 'Standard',
+  'optics.hit.clean.label': 'Schlicht & Taktisch',
+  'optics.hit.clean.desc': 'Aufgeräumter dunkelroter/bernsteinfarbener Taktik-Ring mit dezenter Glut — verdeckt keine Nachbarfelder.',
+  'optics.hit.beacon.label': 'Minimal-Pin (Brettspiel)',
+  'optics.hit.beacon.desc': 'Klassischer, sauberer 3D-Treffer-Pin mit sanftem Glühen — komplett ohne Flammen.',
+  'optics.hit.classic_fire.label': 'Klassisches Feuer',
+  'optics.hit.classic_fire.desc': 'Mittlere, realistische 3D-Flamme mit dunkler Rauchsäule.',
+  'optics.hit.inferno.label': 'Kino-Inferno',
+  'optics.hit.inferno.desc': 'Große dramatische Flammen, Funkenflug und starker Rauch.',
+  'optics.miss.ripple.label': 'Schlichter Ring',
+  'optics.miss.ripple.desc': 'Feiner, flacher weiß-silberner Wasser-Ring auf der Oberfläche — extrem clean.',
+  'optics.miss.cross.label': 'Taktik-Kreuz (X)',
+  'optics.miss.cross.desc': 'Dezentes, flaches Marine-X direkt auf der Wasserfläche.',
+  'optics.miss.buoy.label': 'Klassische Boje',
+  'optics.miss.buoy.desc': 'Kleine matte weiß-graue 3D-Markierungsboje auf den Wellen.',
+  'optics.miss.foam.label': 'Gischt-Spur',
+  'optics.miss.foam.desc': 'Weicher, dezenter Schaumfleck im Wasser.',
+
+  'battle.turnBannerYours': 'DU BIST AM ZUG',
+  'battle.turnBannerEnemy': 'GEGNER IST AM ZUG',
+  'battle.turnBannerAlly': 'VERBÜNDETER AM ZUG',
+  'battle.turnBannerSpectator': 'GEFECHT LÄUFT',
+  'battle.turnSubTarget': 'Zielfeld: {name} · Feuer frei',
+  'battle.turnSubShared': 'Gemeinsame Arena · Ziel wählen',
+  'battle.turnSubOwnDefend': 'Deine Flotte wird beschossen · {name}',
+  'battle.boardLegendOwn': 'Dein Board (Weinrot)',
+  'battle.boardLegendEnemy': 'Gegner-Board: {name}'
 } as const;
 
 export type TranslationKey = keyof typeof de;

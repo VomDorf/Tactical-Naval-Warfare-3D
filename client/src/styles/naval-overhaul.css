@@ -2614,3 +2614,183 @@ body {
   font-size: 11.5px;
   font-weight: 700;
 }
+
+
+/* ==========================================================================
+   BOARD COLOR CODING, PROMINENT TURN BANNER & VISUAL EFFECTS PICKER
+   ========================================================================== */
+.battle-stage {
+  box-shadow: inset 0 3px 0 var(--board-accent-trim, rgba(200, 162, 88, 0.45));
+}
+
+.battle-stage .hud-top-bar {
+  border-bottom: 2px solid var(--board-accent-border, rgba(148, 163, 184, 0.25));
+}
+
+.board-color-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  margin-right: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.42);
+  vertical-align: middle;
+  flex-shrink: 0;
+}
+
+.hud-turn-banner {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 5px 14px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  line-height: 1.2;
+  letter-spacing: 0.04em;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  background: rgba(15, 23, 34, 0.88);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+
+.hud-turn-banner.is-yours {
+  background: linear-gradient(90deg, rgba(20, 83, 45, 0.92), rgba(22, 101, 52, 0.88));
+  border-color: #4ade80;
+  color: #f0fdf4;
+  box-shadow: 0 0 18px rgba(74, 222, 128, 0.32), 0 4px 14px rgba(0, 0, 0, 0.45);
+}
+
+.hud-turn-banner.is-enemy {
+  background: linear-gradient(90deg, rgba(90, 20, 32, 0.94), rgba(120, 24, 42, 0.9));
+  border-color: #f43f5e;
+  color: #fff1f2;
+  box-shadow: 0 0 16px rgba(244, 63, 94, 0.28), 0 4px 14px rgba(0, 0, 0, 0.45);
+}
+
+.hud-turn-banner.is-ally {
+  background: linear-gradient(90deg, rgba(15, 41, 66, 0.94), rgba(23, 62, 98, 0.9));
+  border-color: #38bdf8;
+  color: #f0f9ff;
+}
+
+.hud-turn-banner-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.hud-turn-banner.is-yours .hud-turn-banner-dot {
+  background: #4ade80;
+  box-shadow: 0 0 8px #4ade80;
+}
+
+.hud-turn-banner.is-enemy .hud-turn-banner-dot {
+  background: #fb7185;
+  box-shadow: 0 0 8px #fb7185;
+}
+
+.hud-turn-banner.is-ally .hud-turn-banner-dot {
+  background: #38bdf8;
+  box-shadow: 0 0 8px #38bdf8;
+}
+
+.hud-turn-banner-title {
+  font-weight: 900;
+  font-size: 13px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.hud-turn-banner-sep {
+  opacity: 0.65;
+}
+
+.hud-turn-banner-sub {
+  font-weight: 600;
+  font-size: 12px;
+  opacity: 0.95;
+}
+
+.cic-help-btn.is-optics {
+  background: rgba(52, 28, 78, 0.72);
+  border-color: rgba(192, 132, 252, 0.52);
+  color: #f3e8ff;
+}
+
+.cic-help-btn.is-optics:hover {
+  background: rgba(126, 34, 206, 0.4);
+  border-color: #d8b4fe;
+  color: #ffffff;
+}
+
+.cic-help-btn.is-optics .cic-help-icon {
+  background: rgba(192, 132, 252, 0.22);
+  border-color: rgba(216, 180, 254, 0.65);
+}
+
+.segmented-control.cols-4 {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.optics-option-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px;
+}
+
+.optics-card {
+  text-align: left;
+  padding: 11px 13px;
+  border-radius: 6px;
+  background: rgba(11, 18, 28, 0.82);
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  color: #e2e8f0;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  transition: border-color 0.14s ease, background 0.14s ease, box-shadow 0.14s ease;
+}
+
+.optics-card:hover {
+  border-color: rgba(125, 211, 252, 0.6);
+  background: rgba(20, 34, 52, 0.85);
+}
+
+.optics-card.is-active {
+  border-color: #38bdf8;
+  background: rgba(14, 54, 86, 0.55);
+  box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.45), 0 6px 18px rgba(0, 0, 0, 0.35);
+}
+
+.optics-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+  color: #f8fafc;
+}
+
+.optics-default-pill {
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  background: rgba(56, 189, 248, 0.18);
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  color: #7dd3fc;
+}
+
+.optics-card-desc {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: #94a3b8;
+}

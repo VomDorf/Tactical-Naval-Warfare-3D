@@ -3,17 +3,31 @@ import { COMMANDER_CATALOG } from '@schiffe/shared';
 import { soundEngine } from '../../audio/index.js';
 import { useI18n } from '../../i18n/LanguageContext.js';
 import type { TranslationKey } from '../../i18n/index.js';
+import {
+  DEFAULT_VISUAL_EFFECTS,
+  HIT_MARKER_STYLES,
+  MISS_MARKER_STYLES,
+  useVisualEffects
+} from '../../themes/visualEffects.js';
+
+export type HelpTab = 'energy' | 'rules' | 'controls' | 'optics';
 
 export interface HelpModalProps {
   open: boolean;
+  initialTab?: HelpTab;
   onClose: () => void;
 }
 
-type HelpTab = 'energy' | 'rules' | 'controls';
-
-export function HelpModal({ open, onClose }: HelpModalProps) {
+export function HelpModal({ open, initialTab = 'energy', onClose }: HelpModalProps) {
   const { t } = useI18n();
-  const [tab, setTab] = useState<HelpTab>('energy');
+  const { settings, setHitStyle, setMissStyle } = useVisualEffects();
+  const [tab, setTab] = useState<HelpTab>(initialTab);
+
+  useEffect(() => {
+    if (open) {
+      setTab(initialTab);
+    }
+  }, [open, initialTab]);
 
   useEffect(() => {
     if (!open) return;
@@ -55,7 +69,7 @@ export function HelpModal({ open, onClose }: HelpModalProps) {
           </button>
         </div>
 
-        <div className="segmented-control cols-3 help-tabs">
+        <div className="segmented-control cols-4 help-tabs">
           <button
             type="button"
             className={`seg-btn ${tab === 'energy' ? 'is-active' : ''}`}
@@ -85,6 +99,16 @@ export function HelpModal({ open, onClose }: HelpModalProps) {
             }}
           >
             {t('help.tabControls')}
+          </button>
+          <button
+            type="button"
+            className={`seg-btn ${tab === 'optics' ? 'is-active' : ''}`}
+            onClick={() => {
+              soundEngine.uiClick();
+              setTab('optics');
+            }}
+          >
+            {t('help.tabOptics')}
           </button>
         </div>
 
@@ -283,6 +307,74 @@ export function HelpModal({ open, onClose }: HelpModalProps) {
                     </tr>
                   </tbody>
                 </table>
+              </div>
+            </div>
+          )}
+
+          {tab === 'optics' && (
+            <div className="help-section-stack">
+              <p className="help-lead">{t('optics.intro')}</p>
+
+              <div className="help-subbox">
+                <h3>{t('optics.hitTitle')}</h3>
+                <div className="optics-option-grid">
+                  {HIT_MARKER_STYLES.map((styleId) => {
+                    const active = settings.hitStyle === styleId;
+                    const isDefault = styleId === DEFAULT_VISUAL_EFFECTS.hitStyle;
+                    return (
+                      <button
+                        key={styleId}
+                        type="button"
+                        className={`optics-card ${active ? 'is-active' : ''}`}
+                        onClick={() => {
+                          soundEngine.uiClick();
+                          setHitStyle(styleId);
+                        }}
+                      >
+                        <div className="optics-card-head">
+                          <strong>{t(`optics.hit.${styleId}.label` as TranslationKey)}</strong>
+                          {isDefault && (
+                            <span className="optics-default-pill">{t('optics.defaultBadge')}</span>
+                          )}
+                        </div>
+                        <p className="optics-card-desc">
+                          {t(`optics.hit.${styleId}.desc` as TranslationKey)}
+                        </p>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="help-subbox">
+                <h3>{t('optics.missTitle')}</h3>
+                <div className="optics-option-grid">
+                  {MISS_MARKER_STYLES.map((styleId) => {
+                    const active = settings.missStyle === styleId;
+                    const isDefault = styleId === DEFAULT_VISUAL_EFFECTS.missStyle;
+                    return (
+                      <button
+                        key={styleId}
+                        type="button"
+                        className={`optics-card ${active ? 'is-active' : ''}`}
+                        onClick={() => {
+                          soundEngine.uiClick();
+                          setMissStyle(styleId);
+                        }}
+                      >
+                        <div className="optics-card-head">
+                          <strong>{t(`optics.miss.${styleId}.label` as TranslationKey)}</strong>
+                          {isDefault && (
+                            <span className="optics-default-pill">{t('optics.defaultBadge')}</span>
+                          )}
+                        </div>
+                        <p className="optics-card-desc">
+                          {t(`optics.miss.${styleId}.desc` as TranslationKey)}
+                        </p>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             </div>
           )}

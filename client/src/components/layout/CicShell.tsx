@@ -6,7 +6,7 @@ import type { TranslationKey } from '../../i18n/index.js';
 import type { ToastNotice } from '../../state/useGameStore.js';
 import { ARENA_THEME_LIST, useArenaTheme } from '../../themes/arenaThemes.js';
 import { MenuOceanBackdrop } from '../board/three/MenuOceanBackdrop.js';
-import { HelpModal } from '../common/HelpModal.js';
+import { HelpModal, type HelpTab } from '../common/HelpModal.js';
 
 export interface CicShellProps {
   connected: boolean;
@@ -37,6 +37,7 @@ export function CicShell({
     Math.round(soundEngine.getAmbienceVolume() * 100)
   );
   const [helpOpen, setHelpOpen] = useState<boolean>(false);
+  const [helpInitialTab, setHelpInitialTab] = useState<HelpTab>('energy');
   const { themeId, theme, isRoomSynced, setThemeId } = useArenaTheme();
 
   const isBattleMode = phase === 'BATTLE' || phase === 'FINISHED';
@@ -224,9 +225,25 @@ export function CicShell({
 
           <button
             type="button"
+            className="cic-help-btn is-optics"
+            onClick={() => {
+              soundEngine.uiClick();
+              setHelpInitialTab('optics');
+              setHelpOpen(true);
+            }}
+            aria-label={t('header.opticsAria')}
+            title={t('header.opticsAria')}
+          >
+            <span className="cic-help-icon" aria-hidden="true">✦</span>
+            <span>{t('header.opticsBtn')}</span>
+          </button>
+
+          <button
+            type="button"
             className="cic-help-btn"
             onClick={() => {
               soundEngine.uiClick();
+              setHelpInitialTab('energy');
               setHelpOpen(true);
             }}
             aria-label={t('header.helpAria')}
@@ -280,7 +297,11 @@ export function CicShell({
 
       <main className={`cic-main ${isBattleMode ? 'is-battle-main' : ''}`}>{children}</main>
 
-      <HelpModal open={helpOpen} onClose={() => setHelpOpen(false)} />
+      <HelpModal
+        open={helpOpen}
+        initialTab={helpInitialTab}
+        onClose={() => setHelpOpen(false)}
+      />
     </div>
   );
 }

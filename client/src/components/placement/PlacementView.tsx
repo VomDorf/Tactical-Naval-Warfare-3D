@@ -18,6 +18,7 @@ import {
 } from '@schiffe/shared';
 import { soundEngine } from '../../audio/index.js';
 import { useI18n } from '../../i18n/LanguageContext.js';
+import { OWN_BOARD_PALETTE } from '../../themes/boardColors.js';
 import { BoardViewport, type GhostCellOverlay } from '../board/BoardViewport.js';
 import { ShipSilhouetteIcon } from '../portraits/ShipSilhouetteIcon.js';
 
@@ -433,6 +434,7 @@ export function PlacementView({
           height={room.modeConfig.boardHeight}
           boardOwnerId={boardKey}
           viewerId={room.viewerId}
+          boardPalette={OWN_BOARD_PALETTE}
           title={
             room.modeConfig.sharedBoard
               ? t('placement.sharedTitle')

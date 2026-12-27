@@ -1043,14 +1043,14 @@ export function createShipInstance3D(
       }
     }
 
-    const coreHullGeo = new THREE.BoxGeometry(0.84, 0.24, 0.84);
-    const coreWaterlineGeo = new THREE.BoxGeometry(0.87, 0.08, 0.87);
-    const coreDeckGeo = new THREE.BoxGeometry(0.76, 0.04, 0.76);
-    const connXGeo = new THREE.BoxGeometry(0.36, 0.23, 0.72);
-    const connXDeckGeo = new THREE.BoxGeometry(0.38, 0.042, 0.64);
-    const connZGeo = new THREE.BoxGeometry(0.72, 0.23, 0.36);
-    const connZDeckGeo = new THREE.BoxGeometry(0.64, 0.042, 0.38);
-    const prowGeo = new THREE.ConeGeometry(0.34, 0.44, 4);
+    const coreHullGeo = new THREE.BoxGeometry(0.82, 0.24, 0.82);
+    const coreWaterlineGeo = new THREE.BoxGeometry(0.85, 0.08, 0.85);
+    const coreDeckGeo = new THREE.BoxGeometry(0.74, 0.04, 0.74);
+    const connXGeo = new THREE.BoxGeometry(0.36, 0.23, 0.7);
+    const connXDeckGeo = new THREE.BoxGeometry(0.38, 0.042, 0.62);
+    const connZGeo = new THREE.BoxGeometry(0.7, 0.23, 0.36);
+    const connZDeckGeo = new THREE.BoxGeometry(0.62, 0.042, 0.38);
+    const prowGeo = new THREE.ConeGeometry(0.26, 0.24, 4);
     prowGeo.rotateY(Math.PI * 0.25);
 
     for (let idx = 0; idx < ship.cells.length; idx += 1) {
@@ -1104,22 +1104,22 @@ export function createShipInstance3D(
         modelGroup.add(cdz);
       }
 
-      // Tapered armored bow/prow on terminal ends (cells with 1 neighbor)
+      // Tapered armored bow/prow on terminal ends (strictly inside own cell bounds)
       if (neighborCount === 1) {
         const prow = new THREE.Mesh(prowGeo, palette.hull);
-        prow.scale.set(0.85, 0.72, 0.85);
+        prow.scale.set(0.82, 0.68, 0.82);
         if (left) {
           prow.rotation.z = -Math.PI * 0.5;
-          prow.position.set(lx + 0.54, 0.09, lz);
+          prow.position.set(lx + 0.41, 0.09, lz);
         } else if (right) {
           prow.rotation.z = Math.PI * 0.5;
-          prow.position.set(lx - 0.54, 0.09, lz);
+          prow.position.set(lx - 0.41, 0.09, lz);
         } else if (up) {
           prow.rotation.x = Math.PI * 0.5;
-          prow.position.set(lx, 0.09, lz + 0.54);
+          prow.position.set(lx, 0.09, lz + 0.41);
         } else {
           prow.rotation.x = -Math.PI * 0.5;
-          prow.position.set(lx, 0.09, lz - 0.54);
+          prow.position.set(lx, 0.09, lz - 0.41);
         }
         prow.castShadow = true;
         modelGroup.add(prow);
@@ -1241,7 +1241,32 @@ export function createShipInstance3D(
     }
   }
 
-  // Permanent white foam bow-wave & hull-wake collar around each afloat ship
+  // Strict exact-fit bounding-box normalization for linear ships:
+  // Guarantees every ship (afloat & sunk) spans exactly `spanLength * 0.92` in length
+  // and stays within `spanWidth * 0.82` in beam — never overflowing into neighbor cells!
+  if (!isNonLinear2D) {
+    const spanLength = Math.max(spanX, spanY, 1);
+    const spanWidth = Math.max(Math.min(spanX, spanY), 1);
+    modelGroup.updateMatrixWorld(true);
+    const bbox = new THREE.Box3().setFromObject(modelGroup);
+    const bSize = new THREE.Vector3();
+    const bCenter = new THREE.Vector3();
+    bbox.getSize(bSize);
+    bbox.getCenter(bCenter);
+
+    if (bSize.x > 0.001 && bSize.z > 0.001) {
+      const targetLen = spanLength * 0.92;
+      const maxBeam = spanWidth * 0.82;
+      const scaleX = targetLen / bSize.x;
+      const scaleZ = Math.min(scaleX, maxBeam / bSize.z);
+      const scaleY = Math.min(1.12, Math.max(0.75, (scaleX + scaleZ) * 0.5));
+      modelGroup.scale.set(scaleX, scaleY, scaleZ);
+      modelGroup.position.set(-bCenter.x * scaleX, 0, -bCenter.z * scaleZ);
+    }
+  }
+
+  // Permanent white foam bow-wave & hull-wake collar around afloat ships,
+  // or subtle dark wreck contour/foam collar around sunk ships (no flames!)
   let wakeGroup: THREE.Group | null = null;
   if (!isSunk) {
     wakeGroup = new THREE.Group();
@@ -1254,11 +1279,11 @@ export function createShipInstance3D(
     });
     palette.extraDisposables.push(wakeMat);
 
-    const wakeHalfX = isNonLinear2D ? spanX * 0.52 : halfL * 1.12;
-    const wakeHalfZ = isNonLinear2D ? spanY * 0.52 : 0.46;
+    const wakeHalfX = isNonLinear2D ? spanX * 0.48 : Math.max(spanX, spanY) * 0.48;
+    const wakeHalfZ = isNonLinear2D ? spanY * 0.48 : 0.42;
 
     // Oval waterline foam collar hugging the hull
-    const collarGeo = new THREE.RingGeometry(0.84, 1.04, 28);
+    const collarGeo = new THREE.RingGeometry(0.84, 1.02, 28);
     collarGeo.rotateX(-Math.PI / 2);
     const collar = new THREE.Mesh(collarGeo, wakeMat);
     collar.scale.set(wakeHalfX, 1, wakeHalfZ);
@@ -1267,23 +1292,60 @@ export function createShipInstance3D(
 
     // Crisp V-shaped bow wave & stern foam trail for linear ships
     if (!isNonLinear2D) {
-      const bowFoamGeo = new THREE.PlaneGeometry(0.55, 0.14);
+      const bowFoamGeo = new THREE.PlaneGeometry(0.46, 0.12);
       bowFoamGeo.rotateX(-Math.PI / 2);
       for (const side of [-1, 1]) {
         const bowArm = new THREE.Mesh(bowFoamGeo, wakeMat);
-        bowArm.position.set(halfL * 0.88, 0.03, side * 0.24);
+        bowArm.position.set(wakeHalfX * 0.82, 0.03, side * 0.22);
         bowArm.rotation.y = side * 0.44;
         wakeGroup.add(bowArm);
       }
 
-      const sternGeo = new THREE.PlaneGeometry(0.68, 0.26);
+      const sternGeo = new THREE.PlaneGeometry(0.54, 0.22);
       sternGeo.rotateX(-Math.PI / 2);
       const sternWake = new THREE.Mesh(sternGeo, wakeMat);
-      sternWake.position.set(-halfL * 1.16, 0.022, 0);
+      sternWake.position.set(-wakeHalfX * 1.02, 0.022, 0);
       wakeGroup.add(sternWake);
     }
 
     root.add(wakeGroup);
+  } else {
+    // Subtle dark wreck outline + muted waterline foam hugging the exact occupied cells
+    const wreckOutlineMat = new THREE.MeshBasicMaterial({
+      color: 0x0f172a,
+      transparent: true,
+      opacity: 0.42,
+      side: THREE.DoubleSide,
+      depthWrite: false
+    });
+    const wreckFoamMat = new THREE.MeshBasicMaterial({
+      color: 0x94a3b8,
+      transparent: true,
+      opacity: 0.26,
+      side: THREE.DoubleSide,
+      depthWrite: false
+    });
+    palette.extraDisposables.push(wreckOutlineMat, wreckFoamMat);
+
+    if (isNonLinear2D) {
+      const tileGeo = new THREE.PlaneGeometry(0.92, 0.92);
+      tileGeo.rotateX(-Math.PI / 2);
+      for (const c of ship.cells) {
+        const lx = c.x + 0.5 - centerGridX;
+        const lz = c.y + 0.5 - centerGridY;
+        const patch = new THREE.Mesh(tileGeo, wreckOutlineMat);
+        patch.position.set(lx, 0.022, lz);
+        root.add(patch);
+      }
+    } else {
+      const spanLen = Math.max(spanX, spanY, 1);
+      const collarGeo = new THREE.RingGeometry(0.84, 1.0, 28);
+      collarGeo.rotateX(-Math.PI / 2);
+      const foam = new THREE.Mesh(collarGeo, wreckFoamMat);
+      foam.scale.set(spanLen * 0.47, 1, 0.42);
+      foam.position.y = 0.024;
+      root.add(foam);
+    }
   }
 
   // Optional Flagship shield dome & Aegis ECM jamming ring (toggled dynamically)
@@ -1406,12 +1468,12 @@ export function updateShipInstance3D(
   const wave = sampleWaveHeight(inst.worldX, inst.worldZ, timeSec + inst.phaseOffset * 0.12);
 
   if (inst.isSunk) {
-    inst.sunkProgress = Math.min(1, inst.sunkProgress + dtSec * 0.85);
+    inst.sunkProgress = Math.min(1, inst.sunkProgress + dtSec * 0.95);
     const ease = 1 - Math.pow(1 - inst.sunkProgress, 3);
-    // Dramatic capsize sideways + pitch bow/stern + half-submerged
-    inst.bobGroup.position.y = wave.y * 0.35 - ease * 0.22;
-    inst.bobGroup.rotation.x = inst.listDirection * ease * 0.68 + Math.sin(timeSec * 0.9 + inst.phaseOffset) * 0.03;
-    inst.bobGroup.rotation.z = -ease * 0.24 + Math.cos(timeSec * 0.7 + inst.phaseOffset) * 0.025;
+    // Low-in-water wreck posture with subtle realistic list so full 3D ship remains clearly recognizable
+    inst.bobGroup.position.y = wave.y * 0.28 - ease * 0.13;
+    inst.bobGroup.rotation.x = inst.listDirection * ease * 0.22 + Math.sin(timeSec * 0.8 + inst.phaseOffset) * 0.02;
+    inst.bobGroup.rotation.z = -ease * 0.09 + Math.cos(timeSec * 0.65 + inst.phaseOffset) * 0.015;
   } else {
     inst.bobGroup.position.y = wave.y + Math.sin(timeSec * 1.4 + inst.phaseOffset) * 0.012;
     // Transform world wave slopes into local ship roll (rotation.x) & pitch (rotation.z)

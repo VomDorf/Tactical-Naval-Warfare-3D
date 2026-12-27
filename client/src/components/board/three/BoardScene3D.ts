@@ -17,6 +17,11 @@ import type {
   TerrainState
 } from '@schiffe/shared';
 import type { ArenaTheme, ArenaThemeId } from '../../../themes/arenaThemes.js';
+import type { BoardColorPalette } from '../../../themes/boardColors.js';
+import {
+  DEFAULT_VISUAL_EFFECTS,
+  type VisualEffectSettings
+} from '../../../themes/visualEffects.js';
 import type { GhostCellOverlay } from '../boardRenderer.js';
 import { ArenaEnvironment3D } from './arenaEnvironment3D.js';
 import { CombatEffects3D } from './combatEffects3D.js';
@@ -45,6 +50,8 @@ export interface BoardSceneRenderState {
   jammingActive: boolean;
   suppressHoverReticle?: boolean;
   viewerId?: string;
+  boardPalette?: BoardColorPalette | null;
+  visualEffects?: VisualEffectSettings;
 }
 
 export interface CameraViewSnapshot {
@@ -210,6 +217,8 @@ export class BoardScene3D {
   private leftAxisTex!: THREE.CanvasTexture;
   private lastAxisHoverKey = '';
   private currentTheme: ArenaTheme;
+  private lastBoardPaletteId = '';
+  private currentBoardPalette: BoardColorPalette | null = null;
 
   // Raycasting
   private readonly raycaster = new THREE.Raycaster();
@@ -449,9 +458,12 @@ export class BoardScene3D {
   }
 
   private redrawAxisLabels(hoverCoord: Coord | null): void {
-    const key = `${this.currentTheme.id}|${hoverCoord ? `${hoverCoord.x},${hoverCoord.y}` : 'none'}`;
+    const paletteId = this.currentBoardPalette?.id ?? 'theme';
+    const key = `${this.currentTheme.id}|${paletteId}|${hoverCoord ? `${hoverCoord.x},${hoverCoord.y}` : 'none'}`;
     if (key === this.lastAxisHoverKey) return;
     this.lastAxisHoverKey = key;
+
+    const hoverTextColor = this.currentBoardPalette?.gridTint ?? this.currentTheme.axisHoverText;
 
     // Top A..AD (scales font slightly for 2-letter columns on 27-30 boards)
     const tCtx = this.topAxisCanvas.getContext('2d')!;
@@ -468,7 +480,7 @@ export class BoardScene3D {
       const fontPx = label.length > 1 ? Math.round(baseTopFont * 0.8) : baseTopFont;
       tCtx.font = `700 ${fontPx}px "JetBrains Mono", monospace`;
       const isHover = hoverCoord?.x === x;
-      tCtx.fillStyle = isHover ? this.currentTheme.axisHoverText : this.currentTheme.axisText;
+      tCtx.fillStyle = isHover ? hoverTextColor : this.currentTheme.axisText;
       tCtx.fillText(label, (x + 0.5) * cellW, th * 0.52);
     }
     this.topAxisTex.needsUpdate = true;
@@ -485,10 +497,29 @@ export class BoardScene3D {
 
     for (let y = 0; y < this.boardHeight; y += 1) {
       const isHover = hoverCoord?.y === y;
-      lCtx.fillStyle = isHover ? this.currentTheme.axisHoverText : this.currentTheme.axisText;
+      lCtx.fillStyle = isHover ? hoverTextColor : this.currentTheme.axisText;
       lCtx.fillText(String(y + 1), lw * 0.5, (y + 0.5) * cellH);
     }
     this.leftAxisTex.needsUpdate = true;
+  }
+
+  private applyBoardPalette(palette: BoardColorPalette | null): void {
+    const nextId = palette?.id ?? 'theme';
+    if (nextId === this.lastBoardPaletteId) return;
+    this.lastBoardPaletteId = nextId;
+    this.currentBoardPalette = palette;
+
+    const defaultGridHex = this.currentTheme.id === 'sunset' ? '#ffd9ad' : '#e0f4ff';
+    if (palette) {
+      this.frameOuterMat.color.set(palette.frameOuter);
+      this.frameTrimMat.color.set(palette.frameTrim);
+      this.water.setGridAccent(palette.gridTint, defaultGridHex);
+    } else {
+      this.frameOuterMat.color.set(this.currentTheme.frameOuter);
+      this.frameTrimMat.color.set(this.currentTheme.frameTrim);
+      this.water.setGridAccent(null, defaultGridHex);
+    }
+    this.lastAxisHoverKey = '';
   }
 
   public applyTheme(theme: ArenaTheme): void {
@@ -526,9 +557,9 @@ export class BoardScene3D {
     // Rebuild outer-ocean environment decor for this arena theme
     this.environmentDecor.setTheme(theme.id);
 
-    // Update frame steel & brass trim
-    this.frameOuterMat.color.set(theme.frameOuter);
-    this.frameTrimMat.color.set(theme.frameTrim);
+    // Update frame steel & brass trim (board palette overrides when active)
+    this.frameOuterMat.color.set(this.currentBoardPalette?.frameOuter ?? theme.frameOuter);
+    this.frameTrimMat.color.set(this.currentBoardPalette?.frameTrim ?? theme.frameTrim);
 
     // Update water shader uniforms
     this.water.updateTheme(
@@ -540,6 +571,12 @@ export class BoardScene3D {
       fogColor,
       effectiveFogDensity
     );
+    if (this.currentBoardPalette) {
+      this.water.setGridAccent(
+        this.currentBoardPalette.gridTint,
+        theme.id === 'sunset' ? '#ffd9ad' : '#e0f4ff'
+      );
+    }
 
     // Generate lightweight procedural PMREM environment map for metallic PBR reflections
     const envScene = new THREE.Scene();
@@ -859,6 +896,7 @@ export class BoardScene3D {
     if (theme.id !== this.currentTheme.id) {
       this.applyTheme(theme);
     }
+    this.applyBoardPalette(state.boardPalette ?? null);
 
     const timeSec = nowMs * 0.001;
     const dtSec = Math.min(0.05, Math.max(0.001, dtMs * 0.001));
@@ -882,7 +920,8 @@ export class BoardScene3D {
       state.revealedCells,
       state.ships,
       this.combatEffects.inFlightCellKeys,
-      state.repairedCoords
+      state.repairedCoords,
+      state.visualEffects ?? DEFAULT_VISUAL_EFFECTS
     );
     this.terrainAndMarkers.syncGhostAndHover(
       state.ghostCells,

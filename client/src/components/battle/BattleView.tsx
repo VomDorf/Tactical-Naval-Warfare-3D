@@ -32,6 +32,11 @@ import { useI18n } from '../../i18n/LanguageContext.js';
 import type { TranslationKey } from '../../i18n/index.js';
 import type { TimestampedBattleEvent } from '../../state/useGameStore.js';
 import {
+  OWN_BOARD_PALETTE,
+  buildEnemyColorMap,
+  type BoardColorPalette
+} from '../../themes/boardColors.js';
+import {
   BoardViewport,
   type CameraSweepCommand,
   type GhostCellOverlay
@@ -1139,10 +1144,43 @@ export function BattleView({
 
   const disconnectedPlayers = room.players.filter((p) => p.connectionStatus === 'disconnected');
 
-  const displayedShips =
-    displayedBoard && displayedBoard.ownShips.length > 0
-      ? displayedBoard.ownShips
-      : displayedBoard?.sunkShips ?? [];
+  // Deterministic dark enemy board colors per match (never burgundy/red; own board is always burgundy)
+  const enemyColorMap = useMemo(() => {
+    const enemyIds = room.players
+      .filter((p) => p.id !== room.viewerId)
+      .map((p) => p.id);
+    return buildEnemyColorMap(room.roomCode, enemyIds);
+  }, [room.players, room.roomCode, room.viewerId]);
+
+  const activeBoardPalette: BoardColorPalette = useMemo(() => {
+    if (isSharedBoard) {
+      return isMyTurn
+        ? (enemyColorMap[enemyPlayers[0]?.id ?? ''] ?? OWN_BOARD_PALETTE)
+        : OWN_BOARD_PALETTE;
+    }
+    if (activeView === 'own') {
+      return OWN_BOARD_PALETTE;
+    }
+    const targetId = activeEnemyPlayer?.id;
+    return (targetId ? enemyColorMap[targetId] : undefined) ?? OWN_BOARD_PALETTE;
+  }, [activeEnemyPlayer?.id, activeView, enemyColorMap, enemyPlayers, isMyTurn, isSharedBoard]);
+
+  // Merge ownShips + sunkShips (deduplicated) so sunken ships ALWAYS render as exact 3D wrecks
+  // on own board, enemy board, AND Battle Royale shared arena!
+  const displayedShips = useMemo(() => {
+    if (!displayedBoard) return [];
+    const byKey = new Map<string, (typeof displayedBoard.ownShips)[number] | (typeof displayedBoard.sunkShips)[number]>();
+    for (const s of displayedBoard.ownShips) {
+      byKey.set(`${s.ownerId ?? 'own'}:${s.templateId}`, s);
+    }
+    for (const sunk of displayedBoard.sunkShips) {
+      const k = `${sunk.ownerId ?? 'own'}:${sunk.templateId}`;
+      if (!byKey.has(k)) {
+        byKey.set(k, sunk);
+      }
+    }
+    return Array.from(byKey.values());
+  }, [displayedBoard]);
 
   const lastShotHighlight =
     lastEvent?.type === 'shot_fired' &&
@@ -1269,13 +1307,55 @@ export function BattleView({
     t
   ]);
 
+  const isAllyTurnNow = Boolean(
+    !isSpectator &&
+      !isMyTurn &&
+      me &&
+      room.modeConfig.teamsEnabled &&
+      activeTurnPlayer &&
+      activeTurnPlayer.teamId === me.teamId &&
+      activeTurnPlayer.id !== me.id
+  );
+
+  const turnBannerHeadline = isSpectator
+    ? t('battle.turnBannerSpectator')
+    : isMyTurn
+      ? t('battle.turnBannerYours')
+      : isAllyTurnNow
+        ? t('battle.turnBannerAlly')
+        : t('battle.turnBannerEnemy');
+
+  const turnBannerSubline = isSpectator
+    ? turnRhythmLabel
+    : isMyTurn
+      ? abilityInstruction ??
+        (isSharedBoard
+          ? t('battle.turnSubShared')
+          : t('battle.turnSubTarget', {
+              name: activeEnemyPlayer?.name ?? t('battle.enemyFallback')
+            }))
+      : t('battle.turnSubOwnDefend', {
+          name: activeTurnPlayer?.name ?? t('battle.enemyFallback')
+        });
+
   return (
-    <div className="battle-stage">
+    <div
+      className="battle-stage"
+      style={
+        {
+          '--board-accent-frame': activeBoardPalette.frameOuter,
+          '--board-accent-trim': activeBoardPalette.frameTrim,
+          '--board-accent-border': activeBoardPalette.uiBorder,
+          '--board-accent-bg': activeBoardPalette.uiBg
+        } as CSSProperties
+      }
+    >
       {/* FULL-BLEED SINGLE 3D OCEAN VIEWPORT (≥ 80% of screen) */}
       {displayedBoard && displayedBoardOwnerId && (
         <BoardViewport
           fullBleed={true}
           perspectiveMode={activeView}
+          boardPalette={activeBoardPalette}
           width={displayedBoard.width}
           height={displayedBoard.height}
           boardOwnerId={displayedBoardOwnerId}
@@ -1431,8 +1511,21 @@ export function BattleView({
               )}
             </div>
 
-            <div className={`hud-turn-line ${isMyTurn && !holdActive && !cloudTransition ? 'is-my-turn' : ''}`}>
-              {turnRhythmLabel}
+            <div
+              className={`hud-turn-banner ${
+                isSpectator
+                  ? 'is-spectator'
+                  : isMyTurn
+                    ? 'is-yours'
+                    : isAllyTurnNow
+                      ? 'is-ally'
+                      : 'is-enemy'
+              }`}
+            >
+              <span className="hud-turn-banner-dot" aria-hidden="true" />
+              <span className="hud-turn-banner-title">{turnBannerHeadline}</span>
+              <span className="hud-turn-banner-sep" aria-hidden="true">·</span>
+              <span className="hud-turn-banner-sub">{turnBannerSubline}</span>
             </div>
 
             {/* Unobtrusive Manual Peek Toggle (Tab) + 2v2 Board Tabs */}
@@ -1449,6 +1542,11 @@ export function BattleView({
                   }}
                   title={t('battle.peekOwnTitle')}
                 >
+                  <span
+                    className="board-color-dot"
+                    style={{ background: OWN_BOARD_PALETTE.swatch }}
+                    aria-hidden="true"
+                  />
                   {t('battle.peekOwn')}
                 </button>
                 <button
@@ -1462,6 +1560,15 @@ export function BattleView({
                   }}
                   title={t('battle.peekTargetTitle')}
                 >
+                  <span
+                    className="board-color-dot"
+                    style={{
+                      background:
+                        (activeEnemyPlayer ? enemyColorMap[activeEnemyPlayer.id]?.swatch : undefined) ??
+                        '#1d4e7a'
+                    }}
+                    aria-hidden="true"
+                  />
                   {t('battle.peekTarget')}
                 </button>
                 <span className="hud-kbd-hint" title={t('battle.quickSwitch')}>
@@ -1470,20 +1577,40 @@ export function BattleView({
 
                 {activeView === 'target' && selectableEnemyPlayers.length > 1 && (
                   <div className="hud-subtabs">
-                    {selectableEnemyPlayers.map((ep) => (
-                      <button
-                        key={ep.id}
-                        type="button"
-                        className={`hud-subtab-btn ${ep.id === activeEnemyPlayer?.id ? 'is-active' : ''} ${ep.eliminated ? 'is-eliminated' : ''}`}
-                        onClick={() => {
-                          soundEngine.uiClick();
-                          setSelectedEnemyId(ep.id);
-                        }}
-                      >
-                        {ep.name}
-                        {ep.isBot && <BotBadge compact />}
-                      </button>
-                    ))}
+                    {selectableEnemyPlayers.map((ep) => {
+                      const epPalette = enemyColorMap[ep.id];
+                      return (
+                        <button
+                          key={ep.id}
+                          type="button"
+                          className={`hud-subtab-btn ${ep.id === activeEnemyPlayer?.id ? 'is-active' : ''} ${ep.eliminated ? 'is-eliminated' : ''}`}
+                          style={
+                            epPalette
+                              ? {
+                                  borderColor:
+                                    ep.id === activeEnemyPlayer?.id
+                                      ? epPalette.frameTrim
+                                      : undefined
+                                }
+                              : undefined
+                          }
+                          onClick={() => {
+                            soundEngine.uiClick();
+                            setSelectedEnemyId(ep.id);
+                          }}
+                        >
+                          {epPalette && (
+                            <span
+                              className="board-color-dot"
+                              style={{ background: epPalette.swatch }}
+                              aria-hidden="true"
+                            />
+                          )}
+                          {ep.name}
+                          {ep.isBot && <BotBadge compact />}
+                        </button>
+                      );
+                    })}
                   </div>
                 )}
 
@@ -1511,15 +1638,26 @@ export function BattleView({
             {/* Battle Royale compact player roster */}
             {isSharedBoard && (
               <div className="hud-br-roster">
-                {room.players.map((p) => (
-                  <span
-                    key={p.id}
-                    className={`hud-br-player ${p.eliminated ? 'is-eliminated' : ''} ${room.activeTurnPlayerId === p.id ? 'is-turn' : ''}`}
-                  >
-                    {p.name}
-                    {p.isBot && <BotBadge compact />}
-                  </span>
-                ))}
+                {room.players.map((p) => {
+                  const pColor =
+                    p.id === room.viewerId
+                      ? OWN_BOARD_PALETTE.swatch
+                      : enemyColorMap[p.id]?.swatch ?? '#1d4e7a';
+                  return (
+                    <span
+                      key={p.id}
+                      className={`hud-br-player ${p.eliminated ? 'is-eliminated' : ''} ${room.activeTurnPlayerId === p.id ? 'is-turn' : ''}`}
+                    >
+                      <span
+                        className="board-color-dot"
+                        style={{ background: pColor }}
+                        aria-hidden="true"
+                      />
+                      {p.name}
+                      {p.isBot && <BotBadge compact />}
+                    </span>
+                  );
+                })}
               </div>
             )}
           </div>

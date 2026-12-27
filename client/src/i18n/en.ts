@@ -678,5 +678,42 @@ export const en: Record<TranslationKey, string> = {
   'leaderboard.justNow': 'Just now',
   'leaderboard.minutesAgo': '{n}m ago',
   'leaderboard.hoursAgo': '{n}h ago',
-  'leaderboard.daysAgo': '{n}d ago'
+  'leaderboard.daysAgo': '{n}d ago',
+
+  // Visual Effects / Optics Settings & Turn Banner
+  'header.opticsBtn': 'OPTICS',
+  'header.opticsAria': 'Customize hit and miss visual effects',
+  'help.tabOptics': 'Visuals & FX',
+  'optics.title': 'Hit & Miss Visual Style',
+  'optics.intro':
+    'Choose your preferred 3D style for hits and misses. Changes apply live to your active match and are saved locally.',
+  'optics.hitTitle': 'Hit Markers',
+  'optics.missTitle': 'Miss Markers',
+  'optics.defaultBadge': 'Default',
+  'optics.hit.clean.label': 'Clean & Tactical',
+  'optics.hit.clean.desc': 'Crisp dark-red/amber tactical ring with subtle low ember — never obscures neighboring tiles.',
+  'optics.hit.beacon.label': 'Minimal Pin (Boardgame)',
+  'optics.hit.beacon.desc': 'Classic clean 3D hit pin with soft glow — completely free of flame particles.',
+  'optics.hit.classic_fire.label': 'Classic Fire',
+  'optics.hit.classic_fire.desc': 'Medium realistic 3D flame with a rising dark smoke plume.',
+  'optics.hit.inferno.label': 'Cinema Inferno',
+  'optics.hit.inferno.desc': 'Large dramatic flames, rising sparks, and heavy smoke.',
+  'optics.miss.ripple.label': 'Clean Ring',
+  'optics.miss.ripple.desc': 'Fine, flat white-silver water ring on the surface — ultra clean and unobtrusive.',
+  'optics.miss.cross.label': 'Tactical Cross (X)',
+  'optics.miss.cross.desc': 'Subtle flat naval X marker directly on the water surface.',
+  'optics.miss.buoy.label': 'Classic Buoy',
+  'optics.miss.buoy.desc': 'Small matte white-gray 3D marker buoy bobbing on the waves.',
+  'optics.miss.foam.label': 'Seafoam Trace',
+  'optics.miss.foam.desc': 'Soft, subtle seafoam patch floating on the water.',
+
+  'battle.turnBannerYours': 'YOUR TURN',
+  'battle.turnBannerEnemy': 'ENEMY TURN',
+  'battle.turnBannerAlly': 'ALLY TURN',
+  'battle.turnBannerSpectator': 'BATTLE LIVE',
+  'battle.turnSubTarget': 'Target Board: {name} · Weapons free',
+  'battle.turnSubShared': 'Shared Arena · Select target',
+  'battle.turnSubOwnDefend': 'Your fleet is under fire · {name}',
+  'battle.boardLegendOwn': 'Your Board (Burgundy)',
+  'battle.boardLegendEnemy': 'Enemy Board: {name}'
 };

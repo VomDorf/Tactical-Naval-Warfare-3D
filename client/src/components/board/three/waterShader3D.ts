@@ -513,6 +513,14 @@ export class WaterSystem3D {
     this.obstacleTexture.needsUpdate = true;
   }
 
+  public setGridAccent(hexColor: string | null, fallbackHex?: string): void {
+    const target = hexColor ?? fallbackHex;
+    if (target) {
+      (this.material.uniforms.uGridColor!.value as THREE.Color).set(target);
+      this.material.uniforms.uGridOpacity!.value = hexColor ? 0.3 : 0.24;
+    }
+  }
+
   public update(timeSec: number): void {
     this.material.uniforms.uTime!.value = timeSec;
   }
