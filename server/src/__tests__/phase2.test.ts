@@ -45,20 +45,25 @@ function create1v1WithCommanders(
     options: {
       playerName: 'P1',
       visibility: 'private',
+      allowAdjacentShips: false,
       turnRule: options?.turnRule ?? 'alternating',
       allowCommanders: true
     }
   });
   if (!created.ok) throw new Error('createRoom failed');
+  const room = manager.getRoom(created.data.roomCode)!;
 
   manager.joinRoom({
     participantId: s2.participantId,
     playerToken: s2.playerToken,
     socketId: 'sock-2',
-    options: { roomCode: created.data.roomCode, playerName: 'P2' }
+    options: {
+      roomCode: created.data.roomCode,
+      playerName: 'P2',
+      password: room.state.password ?? undefined
+    }
   });
 
-  const room = manager.getRoom(created.data.roomCode)!;
   room.selectCommander(s1.participantId, cmd1);
   room.selectCommander(s2.participantId, cmd2);
   room.setPlayerReady(s2.participantId, true);

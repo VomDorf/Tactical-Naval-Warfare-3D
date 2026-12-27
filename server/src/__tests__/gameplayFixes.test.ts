@@ -61,7 +61,11 @@ describe('Gameplay & UX Fixes Verification', () => {
       participantId: p2.participantId,
       playerToken: p2.playerToken,
       socketId: 's2',
-      options: { roomCode: room.roomCode, playerName: 'Bravo' }
+      options: {
+        roomCode: room.roomCode,
+        playerName: 'Bravo',
+        password: room.state.password ?? undefined
+      }
     });
 
     room.selectCommander(p1.participantId, 'kraken');

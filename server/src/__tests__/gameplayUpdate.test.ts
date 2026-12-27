@@ -89,7 +89,11 @@ describe('1. Commander Modes (4 combinations) & 2D Ship Shapes', () => {
       participantId: p2.participantId,
       playerToken: p2.playerToken,
       socketId: 's2',
-      options: { roomCode: room.roomCode, playerName: 'Guest' }
+      options: {
+        roomCode: room.roomCode,
+        playerName: 'Guest',
+        password: room.state.password ?? undefined
+      }
     });
 
     // Mode: shapes_only -> custom 2D fleets enabled, abilities disabled
@@ -380,7 +384,11 @@ describe('4. Ironclad Shield & Emergency Repair State & Event Synchronization', 
       participantId: p2.participantId,
       playerToken: p2.playerToken,
       socketId: 'sock-2',
-      options: { roomCode: room.roomCode, playerName: 'IroncladPlayer' }
+      options: {
+        roomCode: room.roomCode,
+        playerName: 'IroncladPlayer',
+        password: room.state.password ?? undefined
+      }
     });
 
     room.selectCommander(p1.participantId, 'valkyrie');

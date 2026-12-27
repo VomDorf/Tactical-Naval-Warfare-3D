@@ -726,5 +726,61 @@ export const en: Record<TranslationKey, string> = {
   'home.joinSectionTitle': 'JOIN LOBBY',
   'home.openLobbiesToggle': 'Open Lobbies ({count})',
   'home.hideLobbies': 'Hide',
-  'home.noOpenLobbies': 'No public lobbies open right now — create a new one in one click!'
+  'home.noOpenLobbies': 'No public lobbies open right now — create a new one in one click!',
+
+  // Lobby Password & Join Modal
+  'lobby.passwordLabel': 'LOBBY PASSWORD',
+  'lobby.passwordPublicDisabled': 'Not required (Public lobby)',
+  'lobby.passwordCopy': 'Copy',
+  'lobby.passwordCopied': 'Copied!',
+  'lobby.passwordReroll': 'Roll a new random password',
+  'lobby.passwordApply': 'Apply',
+  'lobby.passwordEditPlaceholder': 'Custom password...',
+  'lobby.passwordGuestNotice': 'Password-protected private lobby',
+  'joinModal.title': 'Private Lobby — Password Required',
+  'joinModal.subtitle': 'Room {code} is password-protected. Case-insensitive.',
+  'joinModal.label': 'LOBBY PASSWORD',
+  'joinModal.placeholder': 'e.g. KURS-42',
+  'joinModal.wrongPassword': 'Incorrect password — please try again.',
+  'joinModal.cancel': 'Cancel',
+  'joinModal.submit': 'Join',
+
+  // Optics Lock Notice
+  'optics.lockedNotice': 'Visual styles can only be changed in the menu or lobby.',
+
+  // Host Tooltips for Lobby Settings
+  'tooltip.visibility':
+    'Private lobbies are hidden from the open list and automatically password-protected. Public lobbies are visible to everyone and require no password.',
+  'tooltip.password':
+    'Protects your private lobby from uninvited players (case-insensitive). You can roll a new password or set your own at any time.',
+  'tooltip.mode':
+    'Sets the match format and teams: 1v1 duel, 2v2 Flank Attack with a teammate, 3–6 player Battle Royale, or fully customizable sandbox mode.',
+  'tooltip.maxPlayers':
+    'Sets the maximum number of players or AI bots that can participate in this match.',
+  'tooltip.boardSize':
+    'Determines the sea map grid size. Larger boards give fleets more room to hide and extend match duration.',
+  'tooltip.brDensity':
+    'Controls the shared Battle Royale arena size relative to player count. Compact brings faster skirmishes, while Spacious gives more maneuvering room.',
+  'tooltip.turnRule':
+    'Alternating: 1 shot per turn. Hit Streak: Keep firing after every hit. Salvo: Fire once per surviving ship in your fleet.',
+  'tooltip.turnTimer':
+    'Maximum thinking time per turn. When the timer expires, the turn is forfeited automatically — ideal for brisk matches.',
+  'tooltip.commanderMode':
+    'Choose whether commanders are disabled or played with 2D special ship shapes, active/passive abilities, or both.',
+  'tooltip.commanderAbilities':
+    'Commander Abilities: Each of the 5 specialists brings a unique passive trait and energy-powered active ability (Sonar, Repair, Salvo, Relocate, Sea Mine).',
+  'tooltip.commanderShapes':
+    'Special Ship Shapes: Replaces straight lines with asymmetric 2D ships (L, T, U, Cross, and 2×2 shapes) while keeping total fleet HP at 17.',
+  'tooltip.arenaTheme':
+    'Synchronizes the 3D sea environment (water palette, lighting, and islands) for all players in this lobby.',
+  'tooltip.stormZone':
+    'Enables a shrinking storm zone that closes in every few rounds and damages ships outside the safe area.',
+  'tooltip.allowAdjacent':
+    'Allows placing ships directly side-by-side or diagonally touching. When disabled, classic 1-tile spacing between ships is enforced.',
+  'tooltip.mines':
+    'Scatters neutral hidden sea mines across the map that drain energy and cancel bonus turns when triggered.',
+  'tooltip.crates':
+    'Periodically spawns supply crates on the water that grant bonus energy or an extra shot when hit.',
+  'tooltip.islands':
+    'Generates impassable islands as natural terrain obstacles where ships cannot be placed and shells cannot land.'
 };

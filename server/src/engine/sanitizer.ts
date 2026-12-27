@@ -322,11 +322,13 @@ export function sanitizeStateForPlayer(
 
   const team2v2 =
     state.modeConfig.modeId === 'team_2v2' ? computeTeam2v2State(state) : undefined;
+  const isHostViewer = Boolean(viewerPlayer?.isHost);
 
   return {
     roomCode: state.roomCode,
     visibility: state.visibility,
-    hasPassword: Boolean(state.password),
+    hasPassword: state.visibility === 'private' && Boolean(state.password),
+    ...(isHostViewer ? { lobbyPassword: state.password } : {}),
     phase: state.phase,
     modeConfig: {
       ...state.modeConfig,

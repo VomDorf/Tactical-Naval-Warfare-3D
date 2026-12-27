@@ -26,6 +26,7 @@ import {
   computeBattleRoyaleDeploymentZones,
   computeShipCells,
   generateRandomFleetPlacement,
+  generateReadableLobbyPassword,
   getFleetForPlayer,
   isWithinBounds,
   type AbilityCastPayload,
@@ -182,10 +183,10 @@ export class GameRoom {
   }
 
   public verifyPassword(password: string | undefined): boolean {
-    if (!this.state.password) {
+    if (this.state.visibility === 'public' || !this.state.password) {
       return true;
     }
-    return (password ?? '').trim() === this.state.password;
+    return (password ?? '').trim().toUpperCase() === this.state.password.trim().toUpperCase();
   }
 
   public hasParticipant(participantId: string): boolean {
@@ -220,7 +221,7 @@ export class GameRoom {
     return {
       roomCode: this.state.roomCode,
       hostName: host?.name ?? 'Unbekannt',
-      hasPassword: Boolean(this.state.password),
+      hasPassword: this.state.visibility === 'private' && Boolean(this.state.password),
       phase: this.state.phase,
       modeId: this.state.modeConfig.modeId,
       turnRule: this.state.modeConfig.turnRule,
@@ -917,6 +918,9 @@ export class GameRoom {
     if (typeof updates.password === 'string') {
       const trimmedPw = updates.password.trim().slice(0, 32);
       this.state.password = trimmedPw.length > 0 ? trimmedPw : null;
+    }
+    if (this.state.visibility === 'private' && !this.state.password) {
+      this.state.password = generateReadableLobbyPassword();
     }
 
     const targetModeId = updates.modeId ?? this.state.modeConfig.modeId;

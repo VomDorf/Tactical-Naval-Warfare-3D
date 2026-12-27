@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import {
   GAME_MODE_PRESETS,
+  type ErrorCode,
   type PublicRoomSummary,
   type RoomCreateOptions,
   type RoomJoinOptions
@@ -18,7 +19,9 @@ export interface LobbyBrowserProps {
   busy: boolean;
   onRefresh: () => void;
   onCreateRoom: (opts: Omit<RoomCreateOptions, 'playerName'>) => Promise<boolean>;
-  onJoinRoom: (opts: Omit<RoomJoinOptions, 'playerName'>) => Promise<boolean>;
+  onJoinRoom: (
+    opts: Omit<RoomJoinOptions, 'playerName'>
+  ) => Promise<{ ok: boolean; code?: ErrorCode }>;
   onOpenLeaderboard: () => void;
 }
 
@@ -42,15 +45,19 @@ export function LobbyBrowser({
   const [joinAsSpectator, setJoinAsSpectator] = useState(false);
   const [openLobbiesExpanded, setOpenLobbiesExpanded] = useState(false);
 
-  // Quick-join password prompt for protected public rooms
-  const [selectedProtectedRoom, setSelectedProtectedRoom] = useState<string | null>(null);
-  const [quickPassword, setQuickPassword] = useState('');
+  // Quick-join password modal for private / password-protected rooms
+  const [passwordModal, setPasswordModal] = useState<{
+    roomCode: string;
+    asSpectator: boolean;
+    error: string | null;
+  } | null>(null);
+  const [modalPassword, setModalPassword] = useState('');
 
   const handleInstantCreateLobby = async () => {
     soundEngine.uiClick();
     const preset = GAME_MODE_PRESETS.classic_1v1;
     await onCreateRoom({
-      visibility: 'public',
+      visibility: 'private',
       modeId: 'classic_1v1',
       boardWidth: preset.boardWidth,
       boardHeight: preset.boardHeight,
@@ -72,13 +79,44 @@ export function LobbyBrowser({
 
   const handleJoinSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!joinCode.trim()) return;
+    const code = joinCode.trim().toUpperCase();
+    if (!code) return;
     soundEngine.uiClick();
-    await onJoinRoom({
-      roomCode: joinCode.trim().toUpperCase(),
-      ...(joinPassword.trim() ? { password: joinPassword.trim() } : {}),
+    const trimmedPw = joinPassword.trim();
+    const res = await onJoinRoom({
+      roomCode: code,
+      ...(trimmedPw ? { password: trimmedPw } : {}),
       asSpectator: joinAsSpectator
     });
+    if (!res.ok && res.code === 'WRONG_PASSWORD') {
+      setModalPassword(trimmedPw);
+      setPasswordModal({
+        roomCode: code,
+        asSpectator: joinAsSpectator,
+        error: trimmedPw.length > 0 ? t('joinModal.wrongPassword') : null
+      });
+    }
+  };
+
+  const handlePasswordModalSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!passwordModal) return;
+    soundEngine.uiClick();
+    const res = await onJoinRoom({
+      roomCode: passwordModal.roomCode,
+      password: modalPassword.trim(),
+      asSpectator: passwordModal.asSpectator
+    });
+    if (res.ok) {
+      setPasswordModal(null);
+      setModalPassword('');
+    } else if (res.code === 'WRONG_PASSWORD') {
+      setPasswordModal((prev) =>
+        prev ? { ...prev, error: t('joinModal.wrongPassword') } : null
+      );
+    } else {
+      setPasswordModal(null);
+    }
   };
 
   return (
@@ -230,7 +268,6 @@ export function LobbyBrowser({
                   <div className="room-table hero-room-table">
                     {publicRooms.map((room) => {
                       const isFull = room.playerCount >= room.maxPlayers || room.phase !== 'LOBBY';
-                      const needsPwPrompt = selectedProtectedRoom === room.roomCode;
                       const modeLabel = t(`mode.${room.modeId}.label` as TranslationKey);
 
                       return (
@@ -276,17 +313,28 @@ export function LobbyBrowser({
                                 type="button"
                                 className="cic-btn cic-btn-primary cic-btn-xs"
                                 disabled={busy}
-                                onClick={() => {
-                                  if (room.hasPassword && !needsPwPrompt) {
-                                    setSelectedProtectedRoom(room.roomCode);
-                                    setQuickPassword('');
+                                onClick={async () => {
+                                  if (room.hasPassword) {
+                                    setModalPassword('');
+                                    setPasswordModal({
+                                      roomCode: room.roomCode,
+                                      asSpectator: false,
+                                      error: null
+                                    });
                                     return;
                                   }
-                                  void onJoinRoom({
+                                  const res = await onJoinRoom({
                                     roomCode: room.roomCode,
-                                    ...(quickPassword ? { password: quickPassword } : {}),
                                     asSpectator: false
                                   });
+                                  if (!res.ok && res.code === 'WRONG_PASSWORD') {
+                                    setModalPassword('');
+                                    setPasswordModal({
+                                      roomCode: room.roomCode,
+                                      asSpectator: false,
+                                      error: null
+                                    });
+                                  }
                                 }}
                               >
                                 {t('lobby.join')}
@@ -296,17 +344,28 @@ export function LobbyBrowser({
                                 type="button"
                                 className="cic-btn cic-btn-ghost cic-btn-xs"
                                 disabled={busy}
-                                onClick={() => {
-                                  if (room.hasPassword && !needsPwPrompt) {
-                                    setSelectedProtectedRoom(room.roomCode);
-                                    setQuickPassword('');
+                                onClick={async () => {
+                                  if (room.hasPassword) {
+                                    setModalPassword('');
+                                    setPasswordModal({
+                                      roomCode: room.roomCode,
+                                      asSpectator: true,
+                                      error: null
+                                    });
                                     return;
                                   }
-                                  void onJoinRoom({
+                                  const res = await onJoinRoom({
                                     roomCode: room.roomCode,
-                                    ...(quickPassword ? { password: quickPassword } : {}),
                                     asSpectator: true
                                   });
+                                  if (!res.ok && res.code === 'WRONG_PASSWORD') {
+                                    setModalPassword('');
+                                    setPasswordModal({
+                                      roomCode: room.roomCode,
+                                      asSpectator: true,
+                                      error: null
+                                    });
+                                  }
                                 }}
                               >
                                 {t('lobby.spectate')}
@@ -315,32 +374,6 @@ export function LobbyBrowser({
                               <span className="tag-inline">{t('lobby.full')}</span>
                             )}
                           </div>
-
-                          {needsPwPrompt && (
-                            <div className="room-pw-bar">
-                              <input
-                                type="password"
-                                className="cic-input cic-input-sm"
-                                placeholder={t('lobby.enterRoomPassword')}
-                                value={quickPassword}
-                                onChange={(e) => setQuickPassword(e.target.value)}
-                              />
-                              <button
-                                type="button"
-                                className="cic-btn cic-btn-primary cic-btn-xs"
-                                onClick={() => {
-                                  void onJoinRoom({
-                                    roomCode: room.roomCode,
-                                    password: quickPassword,
-                                    asSpectator: isFull
-                                  });
-                                  setSelectedProtectedRoom(null);
-                                }}
-                              >
-                                OK
-                              </button>
-                            </div>
-                          )}
                         </div>
                       );
                     })}
@@ -351,6 +384,92 @@ export function LobbyBrowser({
           </div>
         </section>
       </div>
+
+      {passwordModal && (
+        <div
+          className="cic-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label={t('joinModal.title')}
+          onClick={() => setPasswordModal(null)}
+        >
+          <div
+            className="cic-modal-card is-password-prompt"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="cic-modal-head">
+              <div>
+                <h2 className="cic-modal-title">{t('joinModal.title')}</h2>
+                <p className="cic-modal-sub">
+                  {t('joinModal.subtitle', { code: passwordModal.roomCode })}
+                </p>
+              </div>
+              <button
+                type="button"
+                className="cic-modal-close-btn"
+                onClick={() => {
+                  soundEngine.uiClick();
+                  setPasswordModal(null);
+                }}
+                aria-label={t('joinModal.cancel')}
+              >
+                ×
+              </button>
+            </div>
+
+            <form onSubmit={handlePasswordModalSubmit} className="join-pw-modal-form">
+              <div className="form-group">
+                <label htmlFor="join-modal-pw-input" className="cic-label">
+                  {t('joinModal.label')}
+                </label>
+                <input
+                  id="join-modal-pw-input"
+                  type="text"
+                  autoFocus
+                  autoComplete="off"
+                  spellCheck={false}
+                  maxLength={32}
+                  className="cic-input join-pw-modal-input"
+                  value={modalPassword}
+                  onChange={(e) => {
+                    setModalPassword(e.target.value);
+                    if (passwordModal.error) {
+                      setPasswordModal((prev) => (prev ? { ...prev, error: null } : null));
+                    }
+                  }}
+                  placeholder={t('joinModal.placeholder')}
+                />
+              </div>
+
+              {passwordModal.error && (
+                <div className="join-pw-modal-error" role="alert">
+                  {passwordModal.error}
+                </div>
+              )}
+
+              <div className="join-pw-modal-actions">
+                <button
+                  type="button"
+                  className="cic-btn cic-btn-ghost"
+                  onClick={() => {
+                    soundEngine.uiClick();
+                    setPasswordModal(null);
+                  }}
+                >
+                  {t('joinModal.cancel')}
+                </button>
+                <button
+                  type="submit"
+                  className="cic-btn cic-btn-primary"
+                  disabled={busy || modalPassword.trim().length === 0}
+                >
+                  {t('joinModal.submit')}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

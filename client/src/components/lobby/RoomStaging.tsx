@@ -1,13 +1,13 @@
-import { useState } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import {
   COMMANDER_CATALOG,
   CUSTOM_BOARD_SIZES,
   DEFAULT_BATTLE_ROYALE_DENSITY,
   TEAM_IDS,
-  TEAM_LABELS,
   TURN_TIMER_PRESETS,
   commanderModeToFlags,
   computeBattleRoyaleBoardSize,
+  generateReadableLobbyPassword,
   getCommanderModeId,
   type CommanderId,
   type CommanderModeId,
@@ -26,6 +26,7 @@ import { ARENA_THEME_LIST } from '../../themes/arenaThemes.js';
 import { CombatLog } from '../battle/CombatLog.js';
 import { BotBadge } from '../common/BotBadge.js';
 import { CommanderInfoModal } from '../common/CommanderInfoModal.js';
+import { MarineTooltip, SettingLabelWithTooltip } from '../common/MarineTooltip.js';
 import { CommanderPortrait } from '../portraits/CommanderPortrait.js';
 
 export interface RoomStagingProps {
@@ -61,11 +62,55 @@ export function RoomStaging({
 }: RoomStagingProps) {
   const { t } = useI18n();
   const [copied, setCopied] = useState(false);
+  const [pwCopied, setPwCopied] = useState(false);
+  const [passwordDraft, setPasswordDraft] = useState<string>(room.lobbyPassword ?? '');
   const [infoCommanderId, setInfoCommanderId] = useState<CommanderId | null>(null);
+
+  useEffect(() => {
+    setPasswordDraft(room.lobbyPassword ?? '');
+  }, [room.lobbyPassword]);
 
   const me = room.players.find((p) => p.id === room.viewerId) ?? null;
   const isSpectator = room.viewerRole === 'spectator';
   const isHost = Boolean(me?.isHost);
+  const isPrivate = room.visibility === 'private';
+  const passwordDirty =
+    passwordDraft.trim().length > 0 && passwordDraft.trim() !== (room.lobbyPassword ?? '').trim();
+
+  const copyPassword = async () => {
+    const pw = (room.lobbyPassword ?? passwordDraft).trim();
+    if (!pw) return;
+    try {
+      await navigator.clipboard.writeText(pw);
+      soundEngine.uiClick();
+      setPwCopied(true);
+      window.setTimeout(() => setPwCopied(false), 1800);
+    } catch {
+      // Clipboard may be unavailable in non-HTTPS contexts
+    }
+  };
+
+  const handleRerollPassword = () => {
+    if (!isHost || !isPrivate) return;
+    soundEngine.uiClick();
+    const nextPw = generateReadableLobbyPassword();
+    setPasswordDraft(nextPw);
+    onUpdateConfig({ password: nextPw });
+  };
+
+  const handleApplyPassword = (e?: FormEvent) => {
+    if (e) e.preventDefault();
+    if (!isHost || !isPrivate) return;
+    const trimmed = passwordDraft.trim().slice(0, 32);
+    if (!trimmed) {
+      setPasswordDraft(room.lobbyPassword ?? '');
+      return;
+    }
+    if (trimmed !== (room.lobbyPassword ?? '').trim()) {
+      soundEngine.uiClick();
+      onUpdateConfig({ password: trimmed });
+    }
+  };
   const canAddBot = isHost && room.players.length < room.modeConfig.maxPlayers;
   const hasEnoughPlayers = room.players.length >= room.modeConfig.minPlayers;
   const teamsBalanced =
@@ -332,7 +377,10 @@ export function RoomStaging({
 
           <div className="cic-form">
             <div className="form-group">
-              <span className="cic-label">{t('lobby.visibility')}</span>
+              <SettingLabelWithTooltip
+                label={t('lobby.visibility')}
+                tooltip={t('tooltip.visibility')}
+              />
               <div className="segmented-control cols-2">
                 <button
                   type="button"
@@ -353,8 +401,74 @@ export function RoomStaging({
               </div>
             </div>
 
+            <div className={`form-group lobby-pw-group ${!isPrivate ? 'is-disabled' : ''}`}>
+              <SettingLabelWithTooltip
+                label={t('lobby.passwordLabel')}
+                tooltip={t('tooltip.password')}
+              />
+              {!isPrivate ? (
+                <div className="lobby-pw-row">
+                  <input
+                    type="text"
+                    className="cic-input lobby-pw-input"
+                    disabled
+                    value=""
+                    placeholder={t('lobby.passwordPublicDisabled')}
+                    aria-label={t('lobby.passwordLabel')}
+                  />
+                </div>
+              ) : isHost ? (
+                <form className="lobby-pw-row" onSubmit={handleApplyPassword}>
+                  <input
+                    type="text"
+                    className="cic-input lobby-pw-input"
+                    maxLength={32}
+                    spellCheck={false}
+                    autoComplete="off"
+                    value={passwordDraft}
+                    onChange={(e) => setPasswordDraft(e.target.value)}
+                    onBlur={() => handleApplyPassword()}
+                    placeholder={t('lobby.passwordEditPlaceholder')}
+                    aria-label={t('lobby.passwordLabel')}
+                  />
+                  {passwordDirty && (
+                    <button
+                      type="submit"
+                      className="cic-btn cic-btn-primary cic-btn-xs lobby-pw-btn"
+                    >
+                      {t('lobby.passwordApply')}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="cic-btn cic-btn-ghost cic-btn-xs lobby-pw-btn"
+                    onClick={() => {
+                      void copyPassword();
+                    }}
+                  >
+                    {pwCopied ? t('lobby.passwordCopied') : t('lobby.passwordCopy')}
+                  </button>
+                  <MarineTooltip content={t('lobby.passwordReroll')}>
+                    <button
+                      type="button"
+                      className="cic-btn cic-btn-secondary cic-btn-xs lobby-pw-reroll-btn"
+                      onClick={handleRerollPassword}
+                      aria-label={t('lobby.passwordReroll')}
+                    >
+                      ↻
+                    </button>
+                  </MarineTooltip>
+                </form>
+              ) : (
+                <div className="lobby-pw-guest-chip">{t('lobby.passwordGuestNotice')}</div>
+              )}
+            </div>
+
             <div className="form-group">
-              <span className="cic-label">{t('staging.modeLabel')}</span>
+              <SettingLabelWithTooltip
+                label={t('staging.modeLabel')}
+                tooltip={t('tooltip.mode')}
+              />
               <div className="chip-row">
                 {GAME_MODE_IDS.map((id) => (
                   <button
@@ -373,9 +487,10 @@ export function RoomStaging({
             {(room.modeConfig.modeId === 'battle_royale' ||
               room.modeConfig.modeId === 'custom') && (
               <div className="form-group">
-                <span className="cic-label">
-                  {t('lobby.maxPlayers', { count: room.modeConfig.maxPlayers })}
-                </span>
+                <SettingLabelWithTooltip
+                  label={t('lobby.maxPlayers', { count: room.modeConfig.maxPlayers })}
+                  tooltip={t('tooltip.maxPlayers')}
+                />
                 <div className="chip-row">
                   {(room.modeConfig.modeId === 'battle_royale'
                     ? [3, 4, 5, 6]
@@ -397,9 +512,10 @@ export function RoomStaging({
 
             {room.modeConfig.modeId === 'custom' && (
               <div className="form-group">
-                <span className="cic-label">
-                  {t('lobby.boardSize', { size: room.modeConfig.boardWidth })}
-                </span>
+                <SettingLabelWithTooltip
+                  label={t('lobby.boardSize', { size: room.modeConfig.boardWidth })}
+                  tooltip={t('tooltip.boardSize')}
+                />
                 <div className="chip-row">
                   {CUSTOM_BOARD_SIZES.map((sz) => (
                     <button
@@ -418,12 +534,13 @@ export function RoomStaging({
 
             {room.modeConfig.modeId === 'battle_royale' && (
               <div className="form-group">
-                <span className="cic-label">
-                  {t('lobby.brDensityCurrent', {
+                <SettingLabelWithTooltip
+                  label={t('lobby.brDensityCurrent', {
                     width: room.modeConfig.boardWidth,
                     height: room.modeConfig.boardHeight
                   })}
-                </span>
+                  tooltip={t('tooltip.brDensity')}
+                />
                 <div className="segmented-control cols-2">
                   <button
                     type="button"
@@ -466,7 +583,10 @@ export function RoomStaging({
             )}
 
             <div className="form-group">
-              <span className="cic-label">{t('lobby.turnRule')}</span>
+              <SettingLabelWithTooltip
+                label={t('lobby.turnRule')}
+                tooltip={t('tooltip.turnRule')}
+              />
               <div className="segmented-control cols-3">
                 <button
                   type="button"
@@ -496,7 +616,10 @@ export function RoomStaging({
             </div>
 
             <div className="form-group">
-              <span className="cic-label">{t('lobby.turnTimer')}</span>
+              <SettingLabelWithTooltip
+                label={t('lobby.turnTimer')}
+                tooltip={t('tooltip.turnTimer')}
+              />
               <div className="chip-row">
                 {TURN_TIMER_PRESETS.map((sec) => (
                   <button
@@ -513,31 +636,42 @@ export function RoomStaging({
             </div>
 
             <div className="form-group">
-              <span className="cic-label">{t('lobby.commanderMode')}</span>
+              <SettingLabelWithTooltip
+                label={t('lobby.commanderMode')}
+                tooltip={t('tooltip.commanderMode')}
+              />
               <div className="chip-row">
                 {(
                   [
-                    { id: 'none', key: 'lobby.cmdModeNoneShort' },
-                    { id: 'shapes_only', key: 'lobby.cmdModeShapesShort' },
-                    { id: 'abilities_only', key: 'lobby.cmdModeAbilitiesShort' },
-                    { id: 'full', key: 'lobby.cmdModeFullShort' }
-                  ] as ReadonlyArray<{ id: CommanderModeId; key: TranslationKey }>
+                    { id: 'none', key: 'lobby.cmdModeNoneShort', tipKey: 'tooltip.commanderMode' },
+                    { id: 'shapes_only', key: 'lobby.cmdModeShapesShort', tipKey: 'tooltip.commanderShapes' },
+                    { id: 'abilities_only', key: 'lobby.cmdModeAbilitiesShort', tipKey: 'tooltip.commanderAbilities' },
+                    { id: 'full', key: 'lobby.cmdModeFullShort', tipKey: 'tooltip.commanderMode' }
+                  ] as ReadonlyArray<{
+                    id: CommanderModeId;
+                    key: TranslationKey;
+                    tipKey: TranslationKey;
+                  }>
                 ).map((opt) => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    disabled={!isHost}
-                    className={`chip-btn ${getCommanderModeId(room.modeConfig) === opt.id ? 'is-active' : ''}`}
-                    onClick={() => onUpdateConfig(commanderModeToFlags(opt.id))}
-                  >
-                    {t(opt.key)}
-                  </button>
+                  <MarineTooltip key={opt.id} content={t(opt.tipKey)}>
+                    <button
+                      type="button"
+                      disabled={!isHost}
+                      className={`chip-btn ${getCommanderModeId(room.modeConfig) === opt.id ? 'is-active' : ''}`}
+                      onClick={() => onUpdateConfig(commanderModeToFlags(opt.id))}
+                    >
+                      {t(opt.key)}
+                    </button>
+                  </MarineTooltip>
                 ))}
               </div>
             </div>
 
             <div className="form-group">
-              <span className="cic-label">{t('lobby.arenaRoom')}</span>
+              <SettingLabelWithTooltip
+                label={t('lobby.arenaRoom')}
+                tooltip={t('tooltip.arenaTheme')}
+              />
               <div className="chip-row">
                 {ARENA_THEME_LIST.map((item) => (
                   <button
@@ -560,7 +694,10 @@ export function RoomStaging({
             {(room.modeConfig.modeId === 'battle_royale' ||
               room.modeConfig.modeId === 'custom') && (
               <div className="form-group">
-                <span className="cic-label">{t('lobby.stormToggle')}</span>
+                <SettingLabelWithTooltip
+                  label={t('lobby.stormToggle')}
+                  tooltip={t('tooltip.stormZone')}
+                />
                 <div className="segmented-control cols-2">
                   <button
                     type="button"
@@ -602,42 +739,50 @@ export function RoomStaging({
             )}
 
             <div className="form-group toggle-grid">
-              <label className="cic-checkbox">
-                <input
-                  type="checkbox"
-                  disabled={!isHost}
-                  checked={room.modeConfig.allowAdjacentShips}
-                  onChange={(e) => onUpdateConfig({ allowAdjacentShips: e.target.checked })}
-                />
-                <span>{t('lobby.allowAdjacent')}</span>
-              </label>
-              <label className="cic-checkbox">
-                <input
-                  type="checkbox"
-                  disabled={!isHost}
-                  checked={room.modeConfig.minesEnabled}
-                  onChange={(e) => onUpdateConfig({ minesEnabled: e.target.checked })}
-                />
-                <span>{t('lobby.minesShort')}</span>
-              </label>
-              <label className="cic-checkbox">
-                <input
-                  type="checkbox"
-                  disabled={!isHost}
-                  checked={room.modeConfig.supplyCratesEnabled}
-                  onChange={(e) => onUpdateConfig({ supplyCratesEnabled: e.target.checked })}
-                />
-                <span>{t('lobby.cratesShort')}</span>
-              </label>
-              <label className="cic-checkbox">
-                <input
-                  type="checkbox"
-                  disabled={!isHost}
-                  checked={room.modeConfig.islandRatio > 0}
-                  onChange={(e) => onUpdateConfig({ islandRatio: e.target.checked ? 0.06 : 0 })}
-                />
-                <span>{t('lobby.islandsPct', { pct: Math.round(room.modeConfig.islandRatio * 100) })}</span>
-              </label>
+              <MarineTooltip content={t('tooltip.allowAdjacent')}>
+                <label className="cic-checkbox">
+                  <input
+                    type="checkbox"
+                    disabled={!isHost}
+                    checked={room.modeConfig.allowAdjacentShips}
+                    onChange={(e) => onUpdateConfig({ allowAdjacentShips: e.target.checked })}
+                  />
+                  <span>{t('lobby.allowAdjacent')}</span>
+                </label>
+              </MarineTooltip>
+              <MarineTooltip content={t('tooltip.mines')}>
+                <label className="cic-checkbox">
+                  <input
+                    type="checkbox"
+                    disabled={!isHost}
+                    checked={room.modeConfig.minesEnabled}
+                    onChange={(e) => onUpdateConfig({ minesEnabled: e.target.checked })}
+                  />
+                  <span>{t('lobby.minesShort')}</span>
+                </label>
+              </MarineTooltip>
+              <MarineTooltip content={t('tooltip.crates')}>
+                <label className="cic-checkbox">
+                  <input
+                    type="checkbox"
+                    disabled={!isHost}
+                    checked={room.modeConfig.supplyCratesEnabled}
+                    onChange={(e) => onUpdateConfig({ supplyCratesEnabled: e.target.checked })}
+                  />
+                  <span>{t('lobby.cratesShort')}</span>
+                </label>
+              </MarineTooltip>
+              <MarineTooltip content={t('tooltip.islands')}>
+                <label className="cic-checkbox">
+                  <input
+                    type="checkbox"
+                    disabled={!isHost}
+                    checked={room.modeConfig.islandRatio > 0}
+                    onChange={(e) => onUpdateConfig({ islandRatio: e.target.checked ? 0.06 : 0 })}
+                  />
+                  <span>{t('lobby.islandsPct', { pct: Math.round(room.modeConfig.islandRatio * 100) })}</span>
+                </label>
+              </MarineTooltip>
             </div>
           </div>
         </section>

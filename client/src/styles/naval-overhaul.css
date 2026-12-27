@@ -3144,3 +3144,208 @@ body {
     grid-column: 1 / -1;
   }
 }
+
+
+/* ==========================================================================
+   MARINE-STEEL CUSTOM HOST TOOLTIPS, LOBBY PASSWORD & OPTICS MATCH LOCK
+   ========================================================================== */
+.setting-label-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.marine-tooltip-trigger {
+  display: inline-flex;
+  align-items: center;
+}
+
+.marine-info-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: rgba(30, 44, 62, 0.95);
+  border: 1px solid rgba(207, 162, 74, 0.55);
+  color: #e2c278;
+  font-family: var(--font-num, monospace);
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1;
+  cursor: help;
+  user-select: none;
+  transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.marine-info-badge:hover,
+.marine-info-badge:focus-visible {
+  background: #cfa24a;
+  border-color: #f0d084;
+  color: #0c141d;
+  outline: none;
+}
+
+.marine-tooltip-box {
+  position: fixed;
+  z-index: 9999;
+  max-width: min(300px, calc(100vw - 24px));
+  padding: 9px 12px;
+  border-radius: 5px;
+  background: linear-gradient(180deg, #172434 0%, #0e1723 100%);
+  border: 1px solid rgba(207, 162, 74, 0.72);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  color: #e2e8f0;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.45;
+  letter-spacing: 0.01em;
+  text-transform: none;
+  pointer-events: none;
+}
+
+.marine-tooltip-text {
+  display: block;
+}
+
+.marine-tooltip-arrow {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  background: #0e1723;
+  border-right: 1px solid rgba(207, 162, 74, 0.72);
+  border-bottom: 1px solid rgba(207, 162, 74, 0.72);
+  transform: translateX(-50%) rotate(45deg);
+}
+
+.marine-tooltip-box.is-top .marine-tooltip-arrow {
+  bottom: -5px;
+}
+
+.marine-tooltip-box.is-bottom .marine-tooltip-arrow {
+  top: -5px;
+  background: #172434;
+  transform: translateX(-50%) rotate(225deg);
+}
+
+/* Lobby Password Controls */
+.lobby-pw-group.is-disabled {
+  opacity: 0.58;
+}
+
+.lobby-pw-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.lobby-pw-input {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--font-num, monospace);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  background: #0a1018;
+}
+
+.lobby-pw-input:disabled {
+  cursor: not-allowed;
+  opacity: 0.7;
+}
+
+.lobby-pw-btn {
+  white-space: nowrap;
+}
+
+.lobby-pw-reroll-btn {
+  width: 30px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.lobby-pw-guest-chip {
+  padding: 7px 10px;
+  border-radius: 4px;
+  background: rgba(15, 23, 34, 0.8);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  color: #94a3b8;
+  font-size: 12px;
+}
+
+/* Join Password Modal */
+.cic-modal-card.is-password-prompt {
+  width: min(420px, calc(100vw - 32px));
+}
+
+.join-pw-modal-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-top: 12px;
+}
+
+.join-pw-modal-input {
+  font-family: var(--font-num, monospace);
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  background: #0a1018;
+}
+
+.join-pw-modal-error {
+  padding: 8px 11px;
+  border-radius: 4px;
+  background: rgba(127, 29, 29, 0.42);
+  border: 1px solid rgba(248, 113, 113, 0.6);
+  color: #fecaca;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.join-pw-modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* Optics Locked During Active Match */
+.optics-locked-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: 5px;
+  background: rgba(30, 41, 59, 0.85);
+  border: 1px solid rgba(207, 162, 74, 0.48);
+  color: #e2c278;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.optics-locked-icon {
+  font-size: 14px;
+  line-height: 1;
+}
+
+.optics-card.is-locked,
+.optics-card:disabled {
+  opacity: 0.44;
+  cursor: not-allowed;
+  filter: grayscale(0.45);
+}
+
+.optics-card.is-locked:hover,
+.optics-card:disabled:hover {
+  border-color: rgba(148, 163, 184, 0.24);
+  background: rgba(11, 18, 28, 0.82);
+}
+
+.optics-card.is-active.is-locked:hover,
+.optics-card.is-active:disabled:hover {
+  border-color: #38bdf8;
+  background: rgba(14, 54, 86, 0.55);
+}

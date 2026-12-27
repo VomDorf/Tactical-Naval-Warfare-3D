@@ -63,7 +63,11 @@ describe('1. Strict Shot Lock & Ironclad Repair / Shield State', () => {
       participantId: p2.participantId,
       playerToken: p2.playerToken,
       socketId: 's2',
-      options: { roomCode: room.roomCode, playerName: 'Ironclad' }
+      options: {
+        roomCode: room.roomCode,
+        playerName: 'Ironclad',
+        password: room.state.password ?? undefined
+      }
     });
 
     room.selectCommander(p1.participantId, 'valkyrie');
@@ -346,7 +350,11 @@ describe('3. 2v2 Pairing State Machine (1v1 Duels -> 2v1 Flank Attack -> Victory
         participantId: sess.participantId,
         playerToken: sess.playerToken,
         socketId: sock,
-        options: { roomCode: room.roomCode, playerName: name }
+        options: {
+          roomCode: room.roomCode,
+          playerName: name,
+          password: room.state.password ?? undefined
+        }
       });
     }
 

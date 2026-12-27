@@ -301,6 +301,7 @@ export function CicShell({
       <HelpModal
         open={helpOpen}
         initialTab={helpInitialTab}
+        opticsLocked={phase === 'PLACEMENT' || phase === 'BATTLE'}
         onClose={() => setHelpOpen(false)}
       />
     </div>

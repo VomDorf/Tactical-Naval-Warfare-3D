@@ -8,6 +8,7 @@ import type {
   ChatScope,
   CommanderId,
   Coord,
+  ErrorCode,
   I18nParams,
   LobbyConfigUpdatePayload,
   MapPingDto,
@@ -459,12 +460,14 @@ export function useGameStore() {
   );
 
   const joinRoom = useCallback(
-    (opts: Omit<RoomJoinOptions, 'playerName'>): Promise<boolean> => {
+    (
+      opts: Omit<RoomJoinOptions, 'playerName'>
+    ): Promise<{ ok: boolean; code?: ErrorCode }> => {
       soundEngine.uiClick();
       const cleanName = saveStoredPlayerName(playerName);
       if (cleanName.length < 2) {
         pushNotice('error', i18nRef.current.t('notice.callsignTooShort'));
-        return Promise.resolve(false);
+        return Promise.resolve({ ok: false, code: 'INVALID_PAYLOAD' });
       }
       updateSocketAuthName(cleanName);
       setBusyAction(true);
@@ -472,8 +475,10 @@ export function useGameStore() {
         getSocketClient().emit('room:join', { ...opts, playerName: cleanName }, (res) => {
           setBusyAction(false);
           if (!res.ok) {
-            pushNotice('error', i18nRef.current.tError(res));
-            resolve(false);
+            if (res.code !== 'WRONG_PASSWORD') {
+              pushNotice('error', i18nRef.current.tError(res));
+            }
+            resolve({ ok: false, code: res.code });
             return;
           }
           clearPresentationQueue(true);
@@ -481,7 +486,7 @@ export function useGameStore() {
           setChatMessages([]);
           setMapPings([]);
           setBattleEvents([]);
-          resolve(true);
+          resolve({ ok: true });
         });
       });
     },

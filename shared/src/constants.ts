@@ -13,6 +13,47 @@ import type {
 export const ROOM_CODE_LENGTH = 4;
 export const ROOM_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
+/**
+ * Short, easy-to-remember maritime words without ambiguous characters (no O or I).
+ * Combined with two digits from 2-9 (no 0 or 1), e.g. KURS-42, WAVE-29, HELM-73.
+ */
+export const LOBBY_PASSWORD_WORDS: readonly string[] = [
+  'KURS',
+  'WAVE',
+  'HELM',
+  'KEEL',
+  'MAST',
+  'DECK',
+  'REEF',
+  'GALE',
+  'HULL',
+  'CREW',
+  'WAKE',
+  'CAPE',
+  'GULF',
+  'SURGE',
+  'STERN',
+  'FLARE',
+  'RADAR',
+  'NAVAL',
+  'FLEET',
+  'CREST',
+  'TACK',
+  'YACHT',
+  'BARK',
+  'JADE'
+] as const;
+
+export const LOBBY_PASSWORD_DIGITS = '23456789';
+
+export function generateReadableLobbyPassword(rng: () => number = Math.random): string {
+  const wordIdx = Math.floor(rng() * LOBBY_PASSWORD_WORDS.length);
+  const word = LOBBY_PASSWORD_WORDS[wordIdx] ?? 'KURS';
+  const d1 = LOBBY_PASSWORD_DIGITS[Math.floor(rng() * LOBBY_PASSWORD_DIGITS.length)] ?? '4';
+  const d2 = LOBBY_PASSWORD_DIGITS[Math.floor(rng() * LOBBY_PASSWORD_DIGITS.length)] ?? '2';
+  return `${word}-${d1}${d2}`;
+}
+
 export const MAX_SPECTATORS_PER_ROOM = 8;
 export const SHARED_ARENA_BOARD_ID = 'arena';
 
@@ -371,7 +412,7 @@ export const DEFAULT_CLASSIC_CONFIG: GameModeConfig = {
   commanderShapesEnabled: false,
   arenaTheme: DEFAULT_ARENA_THEME,
   allowSpectators: true,
-  allowAdjacentShips: false,
+  allowAdjacentShips: true,
   turnRule: 'streak_on_hit',
   turnTimerSeconds: 0,
   islandRatio: 0,
@@ -398,7 +439,7 @@ export const DEFAULT_TEAM_2V2_CONFIG: GameModeConfig = {
   commanderShapesEnabled: false,
   arenaTheme: DEFAULT_ARENA_THEME,
   allowSpectators: true,
-  allowAdjacentShips: false,
+  allowAdjacentShips: true,
   turnRule: 'streak_on_hit',
   turnTimerSeconds: 45,
   islandRatio: 0.04,
@@ -426,7 +467,7 @@ export const DEFAULT_BATTLE_ROYALE_CONFIG: GameModeConfig = {
   arenaTheme: DEFAULT_ARENA_THEME,
   brDensity: DEFAULT_BATTLE_ROYALE_DENSITY,
   allowSpectators: true,
-  allowAdjacentShips: false,
+  allowAdjacentShips: true,
   turnRule: 'streak_on_hit',
   turnTimerSeconds: 30,
   islandRatio: 0.05,

@@ -724,7 +724,63 @@ export const de = {
   'home.joinSectionTitle': 'LOBBY BEITRETEN',
   'home.openLobbiesToggle': 'Offene Lobbys ({count})',
   'home.hideLobbies': 'Ausblenden',
-  'home.noOpenLobbies': 'Aktuell keine öffentlichen Lobbys offen — erstelle einfach direkt eine neue!'
+  'home.noOpenLobbies': 'Aktuell keine öffentlichen Lobbys offen — erstelle einfach direkt eine neue!',
+
+  // Lobby Password & Join Modal
+  'lobby.passwordLabel': 'LOBBY-PASSWORT',
+  'lobby.passwordPublicDisabled': 'Nicht erforderlich (Öffentliche Lobby)',
+  'lobby.passwordCopy': 'Kopieren',
+  'lobby.passwordCopied': 'Kopiert!',
+  'lobby.passwordReroll': 'Neues Zufalls-Passwort würfeln',
+  'lobby.passwordApply': 'Übernehmen',
+  'lobby.passwordEditPlaceholder': 'Eigenes Passwort...',
+  'lobby.passwordGuestNotice': 'Passwortgeschützte private Lobby',
+  'joinModal.title': 'Private Lobby — Passwort erforderlich',
+  'joinModal.subtitle': 'Raum {code} ist passwortgeschützt. Groß-/Kleinschreibung wird ignoriert.',
+  'joinModal.label': 'LOBBY-PASSWORT',
+  'joinModal.placeholder': 'z. B. KURS-42',
+  'joinModal.wrongPassword': 'Falsches Passwort — bitte erneut versuchen.',
+  'joinModal.cancel': 'Abbrechen',
+  'joinModal.submit': 'Beitreten',
+
+  // Optics Lock Notice
+  'optics.lockedNotice': 'Optik-Einstellungen können nur im Menü oder in der Lobby geändert werden.',
+
+  // Host Tooltips for Lobby Settings
+  'tooltip.visibility':
+    'Private Lobbys erscheinen nicht in der offenen Liste und sind automatisch passwortgeschützt. Öffentliche Lobbys sind für alle sichtbar und ohne Passwort betretbar.',
+  'tooltip.password':
+    'Schützt deine private Lobby vor ungebetenen Gästen (Groß-/Kleinschreibung egal). Du kannst jederzeit ein neues Passwort würfeln oder ein eigenes festlegen.',
+  'tooltip.mode':
+    'Bestimmt Spielformat und Team-Aufteilung: 1v1-Duell, 2v2-Flankenangriff mit Partner, Battle Royale für 3–6 Spieler oder frei konfigurierbarer Custom-Modus.',
+  'tooltip.maxPlayers':
+    'Legt fest, wie viele Spieler oder KI-Bots maximal an diesem Match teilnehmen können.',
+  'tooltip.boardSize':
+    'Bestimmt die Größe des Spielfelds. Größere Karten bieten mehr Versteckmöglichkeiten und längere Gefechte.',
+  'tooltip.brDensity':
+    'Steuert die Größe der gemeinsamen Battle-Royale-Arena im Verhältnis zur Spielerzahl. Kompakt sorgt für frühe Gefechte, Weitläufig für mehr Manövrierraum.',
+  'tooltip.turnRule':
+    'Abwechselnd: 1 Schuss pro Zug. Treffer-Serie: Bei Treffer darfst du weiterfeuern. Salven: Ein Schuss pro noch intaktem eigenen Schiff.',
+  'tooltip.turnTimer':
+    'Maximale Bedenkzeit pro Zug. Läuft der Timer ab, verfällt der Zug automatisch — ideal für zügige Partien.',
+  'tooltip.commanderMode':
+    'Wähle, ob Kommandanten deaktiviert sind oder mit 2D-Sonderformen, aktiven/passiven Fähigkeiten oder beidem gespielt wird.',
+  'tooltip.commanderAbilities':
+    'Kommandanten-Fähigkeiten: Jeder der 5 Spezialisten bringt eine einzigartige Passiv- und Energie-Aktivfähigkeit (Sonar, Reparatur, Salve, Ausweichen, Mine) ins Gefecht.',
+  'tooltip.commanderShapes':
+    'Sonder-Schiffsformen: Ersetzt gerade Linien durch asymmetrische 2D-Schiffe (L-, T-, U-, Kreuz- und 2×2-Formen) bei identischen 17 Trefferpunkten.',
+  'tooltip.arenaTheme':
+    'Synchronisiert die optische 3D-Meeresumgebung (Wasser, Lichtstimmung und Inseln) für alle Spieler in dieser Lobby.',
+  'tooltip.stormZone':
+    'Aktiviert eine schrumpfende Sturmzone, die alle paar Runden enger wird und Schiffe außerhalb des sicheren Bereichs beschädigt.',
+  'tooltip.allowAdjacent':
+    'Erlaubt es, Schiffe direkt Seite an Seite oder diagonal aneinander zu platzieren. Ausgeschaltet gilt die klassische 1-Feld-Abstandspflicht.',
+  'tooltip.mines':
+    'Verteilt neutrale versteckte Seeminen auf der Karte, die bei einem Treffer Energie abziehen und Bonus-Züge stoppen.',
+  'tooltip.crates':
+    'Lässt regelmäßig Versorgungskisten auf dem Meer erscheinen, die bei Beschuss Bonus-Energie oder einen Extra-Schuss gewähren.',
+  'tooltip.islands':
+    'Erzeugt unpassierbare Inseln als natürliche Hindernisse auf der Karte, auf denen weder Schiffe stehen noch Schüsse landen können.'
 } as const;
 
 export type TranslationKey = keyof typeof de;

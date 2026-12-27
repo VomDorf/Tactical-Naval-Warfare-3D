@@ -62,7 +62,7 @@ export interface LobbyConfigUpdatePayload {
 
 export interface RoomCreateOptions extends LobbyConfigUpdatePayload {
   playerName: string;
-  visibility: RoomVisibility;
+  visibility?: RoomVisibility;
   password?: string;
 }
 

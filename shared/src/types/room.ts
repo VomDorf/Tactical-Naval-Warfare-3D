@@ -114,6 +114,8 @@ export interface SanitizedRoomState {
   roomCode: string;
   visibility: RoomVisibility;
   hasPassword: boolean;
+  /** Current lobby password — populated strictly for the room host. */
+  lobbyPassword?: string | null;
   phase: RoomPhase;
   modeConfig: GameModeConfig;
   viewerId: string;

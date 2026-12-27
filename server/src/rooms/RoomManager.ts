@@ -1,6 +1,7 @@
 import {
   ROOM_CODE_ALPHABET,
   ROOM_CODE_LENGTH,
+  generateReadableLobbyPassword,
   type BattleRealtimeEvent,
   type ChatMessageDto,
   type GameModeConfig,
@@ -10,6 +11,7 @@ import {
   type PublicRoomSummary,
   type RoomCreateOptions,
   type RoomJoinOptions,
+  type RoomVisibility,
   type SanitizedRoomState
 } from '@schiffe/shared';
 import { getGameModeStrategy } from '../engine/modes/index.js';
@@ -187,11 +189,21 @@ export class RoomManager {
     };
 
     const modeConfig = strategy.createConfig(overrides);
+    const visibility: RoomVisibility =
+      params.options.visibility === 'public' ? 'public' : 'private';
+    const rawPassword =
+      typeof params.options.password === 'string' ? params.options.password.trim() : '';
+    const password =
+      visibility === 'private'
+        ? rawPassword.length > 0
+          ? rawPassword.slice(0, 32)
+          : generateReadableLobbyPassword()
+        : undefined;
 
     const room = new GameRoom({
       roomCode,
-      visibility: params.options.visibility === 'private' ? 'private' : 'public',
-      password: params.options.password,
+      visibility,
+      password,
       modeConfig,
       reconnectGraceMs: this.reconnectGraceMs,
       botTurnDelayMs: this.botTurnDelayMs,

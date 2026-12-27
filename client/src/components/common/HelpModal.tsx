@@ -15,10 +15,16 @@ export type HelpTab = 'energy' | 'rules' | 'controls' | 'optics';
 export interface HelpModalProps {
   open: boolean;
   initialTab?: HelpTab;
+  opticsLocked?: boolean;
   onClose: () => void;
 }
 
-export function HelpModal({ open, initialTab = 'energy', onClose }: HelpModalProps) {
+export function HelpModal({
+  open,
+  initialTab = 'energy',
+  opticsLocked = false,
+  onClose
+}: HelpModalProps) {
   const { t } = useI18n();
   const { settings, setHitStyle, setMissStyle } = useVisualEffects();
   const [tab, setTab] = useState<HelpTab>(initialTab);
@@ -313,6 +319,13 @@ export function HelpModal({ open, initialTab = 'energy', onClose }: HelpModalPro
 
           {tab === 'optics' && (
             <div className="help-section-stack">
+              {opticsLocked && (
+                <div className="optics-locked-banner" role="status">
+                  <span className="optics-locked-icon" aria-hidden="true">🔒</span>
+                  <span>{t('optics.lockedNotice')}</span>
+                </div>
+              )}
+
               <p className="help-lead">{t('optics.intro')}</p>
 
               <div className="help-subbox">
@@ -325,8 +338,10 @@ export function HelpModal({ open, initialTab = 'energy', onClose }: HelpModalPro
                       <button
                         key={styleId}
                         type="button"
-                        className={`optics-card ${active ? 'is-active' : ''}`}
+                        disabled={opticsLocked}
+                        className={`optics-card ${active ? 'is-active' : ''} ${opticsLocked ? 'is-locked' : ''}`}
                         onClick={() => {
+                          if (opticsLocked) return;
                           soundEngine.uiClick();
                           setHitStyle(styleId);
                         }}
@@ -356,8 +371,10 @@ export function HelpModal({ open, initialTab = 'energy', onClose }: HelpModalPro
                       <button
                         key={styleId}
                         type="button"
-                        className={`optics-card ${active ? 'is-active' : ''}`}
+                        disabled={opticsLocked}
+                        className={`optics-card ${active ? 'is-active' : ''} ${opticsLocked ? 'is-locked' : ''}`}
                         onClick={() => {
+                          if (opticsLocked) return;
                           soundEngine.uiClick();
                           setMissStyle(styleId);
                         }}
