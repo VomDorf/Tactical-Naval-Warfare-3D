@@ -171,6 +171,7 @@ export function useGameStore() {
   // (a) own shot + post-impact hold finishes AND (b) camera sweep to own board + 0.5s buffer completes.
   const pendingQueueRef = useRef<QueuedPresentationItem[]>([]);
   const queueSpacingTimerRef = useRef<number | null>(null);
+  const finishFlushTimerRef = useRef<number | null>(null);
   const enemyGateReadyRef = useRef<boolean>(false);
   const is1v1BattleActiveRef = useRef<boolean>(false);
   const lastRoomCodeRef = useRef<string | null>(null);
@@ -180,6 +181,10 @@ export function useGameStore() {
     if (queueSpacingTimerRef.current !== null) {
       window.clearTimeout(queueSpacingTimerRef.current);
       queueSpacingTimerRef.current = null;
+    }
+    if (finishFlushTimerRef.current !== null) {
+      window.clearTimeout(finishFlushTimerRef.current);
+      finishFlushTimerRef.current = null;
     }
     if (resetGate) {
       enemyGateReadyRef.current = false;
@@ -243,6 +248,21 @@ export function useGameStore() {
     }
     if (batchState) {
       applyPresentedRoomState(batchState);
+      if (batchState.phase === 'FINISHED') {
+        // Match reached terminal state — flush any trailing events and stop further spacing timers
+        const trailing = pendingQueueRef.current.splice(0);
+        if (finishFlushTimerRef.current !== null) {
+          window.clearTimeout(finishFlushTimerRef.current);
+          finishFlushTimerRef.current = null;
+        }
+        let latestFinished: SanitizedRoomState | null = null;
+        for (const item of trailing) {
+          if (item.kind === 'event') emitPresentedBattleEvent(item.event);
+          else latestFinished = item.state;
+        }
+        if (latestFinished) applyPresentedRoomState(latestFinished);
+        return;
+      }
     }
 
     // If more enemy actions remain queued (e.g., fast human streak/salvo or ability + shot),
@@ -262,6 +282,33 @@ export function useGameStore() {
         drainPresentationQueue();
       }, spacingMs);
     }
+  }, [applyPresentedRoomState, emitPresentedBattleEvent]);
+
+  /**
+   * Hard fallback flush: guarantees that a queued FINISHED state can NEVER stall indefinitely
+   * even if a cloud transition or presentation gate race condition occurs.
+   */
+  const scheduleGuaranteedFinishFlush = useCallback(() => {
+    if (finishFlushTimerRef.current !== null) return;
+    finishFlushTimerRef.current = window.setTimeout(() => {
+      finishFlushTimerRef.current = null;
+      if (queueSpacingTimerRef.current !== null) {
+        window.clearTimeout(queueSpacingTimerRef.current);
+        queueSpacingTimerRef.current = null;
+      }
+      const remaining = pendingQueueRef.current.splice(0);
+      let latestState: SanitizedRoomState | null = null;
+      for (const item of remaining) {
+        if (item.kind === 'event') {
+          emitPresentedBattleEvent(item.event);
+        } else {
+          latestState = item.state;
+        }
+      }
+      if (latestState) {
+        applyPresentedRoomState(latestState);
+      }
+    }, 5500);
   }, [applyPresentedRoomState, emitPresentedBattleEvent]);
 
   const setEnemyPresentationGate = useCallback(
@@ -335,6 +382,9 @@ export function useGameStore() {
 
       if (pendingQueueRef.current.length > 0) {
         pendingQueueRef.current.push({ kind: 'state', state: nextState });
+        if (nextState.phase === 'FINISHED') {
+          scheduleGuaranteedFinishFlush();
+        }
         return;
       }
 
@@ -419,7 +469,13 @@ export function useGameStore() {
       socket.off('chat:message', onChatMessage);
       socket.off('room:notice', onRoomNotice);
     };
-  }, [applyPresentedRoomState, clearPresentationQueue, emitPresentedBattleEvent, pushNotice]);
+  }, [
+    applyPresentedRoomState,
+    clearPresentationQueue,
+    emitPresentedBattleEvent,
+    pushNotice,
+    scheduleGuaranteedFinishFlush
+  ]);
 
   const refreshLobby = useCallback(() => {
     soundEngine.uiClick();

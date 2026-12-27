@@ -82,6 +82,8 @@ export interface InternalPlayerStats {
   hits: number;
   misses: number;
   shipsSunk: number;
+  currentHitStreak: number;
+  longestHitStreak: number;
   abilitiesUsed: number;
   minesTriggered: number;
   cratesCollected: number;
@@ -144,5 +146,7 @@ export interface InternalRoomState {
   winnerId: string | null;
   winnerTeamId: TeamId | null;
   victoryReason: VictoryReason | null;
+  battleStartedAtMs: number | null;
+  battleEndedAtMs: number | null;
   lastActivityAt: number;
 }

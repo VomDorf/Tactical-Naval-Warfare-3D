@@ -730,3 +730,193 @@ export function synthUiClick(synth: SynthContext): void {
   hp.connect(tickGain);
   tickGain.connect(destination);
 }
+
+/**
+ * Heroic naval brass & timpani fanfare for VICTORY.
+ * Respects the SFX bus volume/mute automatically via SynthContext.
+ */
+export function synthVictoryFanfare(synth: SynthContext): void {
+  const { ctx } = synth;
+  const now = ctx.currentTime;
+
+  const bus = ctx.createGain();
+  bus.gain.setValueAtTime(0.82, now);
+  connectWithReverb(synth, bus, 0.55);
+
+  // Opening timpani roll & strike (D2 -> G2)
+  const timpaniNotes: Array<{ t: number; freq: number; gain: number; dur: number }> = [
+    { t: 0.0, freq: 98, gain: 0.42, dur: 0.45 },
+    { t: 0.16, freq: 98, gain: 0.36, dur: 0.35 },
+    { t: 0.32, freq: 130.8, gain: 0.58, dur: 0.95 },
+    { t: 0.92, freq: 146.8, gain: 0.65, dur: 1.4 }
+  ];
+  for (const n of timpaniNotes) {
+    const t = now + n.t;
+    const osc = ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(n.freq * 1.15, t);
+    osc.frequency.exponentialRampToValueAtTime(n.freq, t + 0.08);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(n.gain, t + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + n.dur);
+    osc.connect(g);
+    g.connect(bus);
+    osc.start(t);
+    osc.stop(t + n.dur + 0.05);
+  }
+
+  // Brass fanfare motif (D4 - A4 - B4 - D5 -> triumphant D major chord)
+  const playBrassNote = (
+    offset: number,
+    freq: number,
+    dur: number,
+    peak: number
+  ): void => {
+    const t = now + offset;
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.Q.setValueAtTime(1.4, t);
+    lp.frequency.setValueAtTime(freq * 2.1, t);
+    lp.frequency.linearRampToValueAtTime(freq * 4.4, t + 0.09);
+    lp.frequency.exponentialRampToValueAtTime(freq * 2.4, t + dur);
+
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(peak, t + 0.045);
+    g.gain.setValueAtTime(peak * 0.88, t + Math.max(0.06, dur * 0.65));
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+
+    lp.connect(g);
+    g.connect(bus);
+
+    // Warm detuned dual sawtooth + triangle reinforcement
+    const detunes = [-4.5, 4.5];
+    for (const d of detunes) {
+      const osc = ctx.createOscillator();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(freq, t);
+      osc.detune.setValueAtTime(d, t);
+      osc.connect(lp);
+      osc.start(t);
+      osc.stop(t + dur + 0.06);
+    }
+    const body = ctx.createOscillator();
+    body.type = 'triangle';
+    body.frequency.setValueAtTime(freq * 0.5, t);
+    const bodyG = ctx.createGain();
+    bodyG.gain.value = 0.35;
+    body.connect(bodyG);
+    bodyG.connect(lp);
+    body.start(t);
+    body.stop(t + dur + 0.06);
+  };
+
+  // Heroic rising bugle call
+  playBrassNote(0.02, 293.66, 0.24, 0.22); // D4
+  playBrassNote(0.22, 440.0, 0.24, 0.25); // A4
+  playBrassNote(0.44, 493.88, 0.22, 0.24); // B4
+  playBrassNote(0.64, 587.33, 0.3, 0.28); // D5
+
+  // Full sustained triumph chord (D4 + F#4 + A4 + D5)
+  playBrassNote(0.92, 293.66, 1.85, 0.2); // D4
+  playBrassNote(0.92, 369.99, 1.85, 0.2); // F#4
+  playBrassNote(0.92, 440.0, 1.85, 0.22); // A4
+  playBrassNote(0.92, 587.33, 1.95, 0.26); // D5
+
+  // Crisp brass shimmer chime on final chord peak
+  const chime = ctx.createOscillator();
+  chime.type = 'sine';
+  chime.frequency.setValueAtTime(1174.66, now + 0.94); // D6
+  const chimeGain = ctx.createGain();
+  chimeGain.gain.setValueAtTime(0.0001, now + 0.94);
+  chimeGain.gain.linearRampToValueAtTime(0.11, now + 0.99);
+  chimeGain.gain.exponentialRampToValueAtTime(0.0001, now + 2.45);
+  chime.connect(chimeGain);
+  chimeGain.connect(bus);
+  chime.start(now + 0.94);
+  chime.stop(now + 2.5);
+}
+
+/**
+ * Deep, somber naval brass horn & muffled ship-bell toll for DEFEAT.
+ * Respects the SFX bus volume/mute automatically via SynthContext.
+ */
+export function synthDefeatStinger(synth: SynthContext): void {
+  const { ctx } = synth;
+  const now = ctx.currentTime;
+
+  const bus = ctx.createGain();
+  bus.gain.setValueAtTime(0.84, now);
+  connectWithReverb(synth, bus, 0.62);
+
+  // Deep hull-sub impact swell
+  const sub = ctx.createOscillator();
+  sub.type = 'sine';
+  sub.frequency.setValueAtTime(78, now);
+  sub.frequency.exponentialRampToValueAtTime(34, now + 1.9);
+  const subGain = ctx.createGain();
+  subGain.gain.setValueAtTime(0.0001, now);
+  subGain.gain.linearRampToValueAtTime(0.56, now + 0.06);
+  subGain.gain.exponentialRampToValueAtTime(0.0001, now + 2.2);
+  sub.connect(subGain);
+  subGain.connect(bus);
+  sub.start(now);
+  sub.stop(now + 2.3);
+
+  // Somber descending low brass (D minor: F3 -> E3 -> D3 + low A2)
+  const playDarkHorn = (offset: number, freq: number, dur: number, peak: number): void => {
+    const t = now + offset;
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.Q.setValueAtTime(1.2, t);
+    lp.frequency.setValueAtTime(freq * 2.4, t);
+    lp.frequency.exponentialRampToValueAtTime(freq * 1.35, t + dur);
+
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(peak, t + 0.14);
+    g.gain.setValueAtTime(peak * 0.78, t + dur * 0.55);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+
+    lp.connect(g);
+    g.connect(bus);
+
+    for (const d of [-6, 6]) {
+      const osc = ctx.createOscillator();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(freq, t);
+      osc.detune.setValueAtTime(d, t);
+      osc.connect(lp);
+      osc.start(t);
+      osc.stop(t + dur + 0.08);
+    }
+  };
+
+  playDarkHorn(0.04, 174.61, 0.72, 0.24); // F3
+  playDarkHorn(0.62, 164.81, 0.72, 0.23); // E3
+  playDarkHorn(1.18, 146.83, 1.95, 0.28); // D3
+  playDarkHorn(1.18, 110.0, 1.95, 0.24); // A2
+  playDarkHorn(1.18, 73.42, 2.05, 0.26); // D2
+
+  // Distant muffled bronze ship-bell toll (inharmonic partials)
+  const bellStart = now + 0.08;
+  const partials: Array<[number, number, number]> = [
+    [392, 0.14, 2.1],
+    [587.33, 0.08, 1.6],
+    [932.33, 0.045, 1.1]
+  ];
+  for (const [freq, amp, dur] of partials) {
+    const osc = ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(freq, bellStart);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, bellStart);
+    g.gain.linearRampToValueAtTime(amp, bellStart + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, bellStart + dur);
+    osc.connect(g);
+    g.connect(bus);
+    osc.start(bellStart);
+    osc.stop(bellStart + dur + 0.05);
+  }
+}

@@ -16,12 +16,14 @@ import {
   createSaturationCurve,
   synthAbilityTrigger,
   synthCannonFire,
+  synthDefeatStinger,
   synthHitExplosion,
   synthMapPing,
   synthShipRepair,
   synthShipSunk,
   synthSonarPing,
   synthUiClick,
+  synthVictoryFanfare,
   synthWaterSplash
 } from './synths';
 
@@ -35,7 +37,9 @@ export type SoundId =
   | 'shipRepair'
   | 'abilityTrigger'
   | 'mapPing'
-  | 'uiClick';
+  | 'uiClick'
+  | 'victoryFanfare'
+  | 'defeatStinger';
 
 export interface SoundEngineApi {
   unlock(): void;
@@ -50,6 +54,8 @@ export interface SoundEngineApi {
   abilityTrigger(): void;
   mapPing(): void;
   uiClick(): void;
+  victoryFanfare(): void;
+  defeatStinger(): void;
   startAmbience(): void;
   stopAmbience(): void;
   // Bus 1: Combat / SFX
@@ -107,7 +113,9 @@ const SYNTH_HANDLERS: Record<SoundId, (synth: SynthContext) => void> = {
   shipRepair: synthShipRepair,
   abilityTrigger: synthAbilityTrigger,
   mapPing: synthMapPing,
-  uiClick: synthUiClick
+  uiClick: synthUiClick,
+  victoryFanfare: synthVictoryFanfare,
+  defeatStinger: synthDefeatStinger
 };
 
 const AUDIO_ASSET_VERSION = 'hd2';
@@ -736,6 +744,14 @@ export class SoundEngine implements SoundEngineApi {
 
   uiClick(): void {
     this.play('uiClick');
+  }
+
+  victoryFanfare(): void {
+    this.play('victoryFanfare');
+  }
+
+  defeatStinger(): void {
+    this.play('defeatStinger');
   }
 
   // ---- Bus 1: Combat / SFX ----

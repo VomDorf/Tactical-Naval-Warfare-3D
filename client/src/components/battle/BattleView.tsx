@@ -61,6 +61,7 @@ export interface BattleViewProps {
   onSendChatMessage: (text: string, scope?: ChatScope) => Promise<boolean>;
   onVoteRematch: () => void;
   onReturnToLobby: () => void;
+  onLeaveRoom: () => void;
   onEnemyGateChange: (ready: boolean) => void;
 }
 
@@ -85,6 +86,8 @@ const CLOUD_PHASE2_HOLD_MS = 550;
 const CLOUD_PHASE3_DESCENT_MS = 1050;
 const CLOUD_PHASE4_SETTLE_MS = 350;
 const INITIAL_OWN_ARRIVAL_BUFFER_MS = 350; // Calm buffer when battle opens directly on own board
+const FINAL_SINK_REVEAL_DELAY_MS = 1650; // Let final sinking explosion/capsize play out cleanly
+const FINAL_REVEAL_FALLBACK_MS = 2100; // Hard safety net so the Victory/Defeat overlay ALWAYS opens
 
 const PING_KIND_OPTIONS: Array<{ kind: MapPingKind; key: TranslationKey }> = [
   { kind: 'attack', key: 'ping.attack' },
@@ -122,6 +125,7 @@ export function BattleView({
   onSendChatMessage,
   onVoteRematch,
   onReturnToLobby,
+  onLeaveRoom,
   onEnemyGateChange
 }: BattleViewProps) {
   const { t, tShip } = useI18n();
@@ -163,6 +167,14 @@ export function BattleView({
     () => room.activeTurnPlayerId
   );
   const [turnBannerAnimKey, setTurnBannerAnimKey] = useState<number>(0);
+  // Delayed cinema Victory/Defeat reveal: lets the final sinking animation play (~1.65s)
+  // with a hard fallback timer so the endscreen is guaranteed to appear and never stalls.
+  const mountedFinishedRef = useRef<boolean>(room.phase === 'FINISHED');
+  const [showVictoryOverlay, setShowVictoryOverlay] = useState<boolean>(
+    () => room.phase === 'FINISHED'
+  );
+  const victoryRevealTimerRef = useRef<number | null>(null);
+  const victoryFallbackTimerRef = useRef<number | null>(null);
 
   const holdUntilRef = useRef<number>(0);
   const holdTimerRef = useRef<number | null>(null);
@@ -335,18 +347,66 @@ export function BattleView({
       onEnemyGateChange(false);
       if (holdTimerRef.current !== null) window.clearTimeout(holdTimerRef.current);
       if (arrivalBufferTimerRef.current !== null) window.clearTimeout(arrivalBufferTimerRef.current);
+      if (victoryRevealTimerRef.current !== null) window.clearTimeout(victoryRevealTimerRef.current);
+      if (victoryFallbackTimerRef.current !== null) window.clearTimeout(victoryFallbackTimerRef.current);
       clearCloudTimers();
     };
   }, [clearCloudTimers, onEnemyGateChange]);
 
-  // Cancel any active cloud transition cleanly if the match finishes
+  // Orchestrate guaranteed match-end reveal:
+  // - Cancel any cloud transitions immediately (never leave clouds covering the final hit).
+  // - Keep the current board in view so the fatal sinking animation plays (~1.65s).
+  // - Arm BOTH the primary reveal timer and a hard fallback timer so the overlay NEVER stalls.
   useEffect(() => {
-    if (!isFinished) return;
+    if (victoryRevealTimerRef.current !== null) {
+      window.clearTimeout(victoryRevealTimerRef.current);
+      victoryRevealTimerRef.current = null;
+    }
+    if (victoryFallbackTimerRef.current !== null) {
+      window.clearTimeout(victoryFallbackTimerRef.current);
+      victoryFallbackTimerRef.current = null;
+    }
+
+    if (!isFinished) {
+      mountedFinishedRef.current = false;
+      setShowVictoryOverlay(false);
+      return;
+    }
+
     clearCloudTimers();
     sweepingRef.current = false;
     setCloudTransition(null);
     setSweepCommand(null);
-  }, [clearCloudTimers, isFinished]);
+    setAbilityMode(false);
+    setRelocateShipId(null);
+
+    // Immediate reveal on forfeit or page reload directly into a finished room
+    if (mountedFinishedRef.current || room.victoryReason === 'opponent_forfeit') {
+      setShowVictoryOverlay(true);
+      return;
+    }
+
+    victoryRevealTimerRef.current = window.setTimeout(() => {
+      victoryRevealTimerRef.current = null;
+      setShowVictoryOverlay(true);
+    }, FINAL_SINK_REVEAL_DELAY_MS);
+
+    victoryFallbackTimerRef.current = window.setTimeout(() => {
+      victoryFallbackTimerRef.current = null;
+      setShowVictoryOverlay(true);
+    }, FINAL_REVEAL_FALLBACK_MS);
+
+    return () => {
+      if (victoryRevealTimerRef.current !== null) {
+        window.clearTimeout(victoryRevealTimerRef.current);
+        victoryRevealTimerRef.current = null;
+      }
+      if (victoryFallbackTimerRef.current !== null) {
+        window.clearTimeout(victoryFallbackTimerRef.current);
+        victoryFallbackTimerRef.current = null;
+      }
+    };
+  }, [clearCloudTimers, isFinished, room.victoryReason]);
 
   // Enforce calm arrival readiness on own board:
   // - After a 4-phase cloud transition, Phase 4 (350ms settle) has already completed cleanly.
@@ -527,8 +587,12 @@ export function BattleView({
 
   // Orchestrate the 4-phase "Through the Clouds" camera & board transition (~2.60s total)
   useEffect(() => {
-    if (isSharedBoard || isFinished) {
+    if (isSharedBoard) {
       setDisplayedView('target');
+      return;
+    }
+    // Keep the board where the decisive shot just landed in view while the sinking outro plays!
+    if (isFinished) {
       return;
     }
     if (holdActive || Date.now() < holdUntilRef.current) return;
@@ -1216,6 +1280,23 @@ export function BattleView({
     return Array.from(byKey.values());
   }, [displayedBoard]);
 
+  // Defense-in-depth client sea mine visibility filter (server already enforces Fog of War authoritatively):
+  // - 1v1 & 2v2: un-triggered mines visible strictly on the viewer's own board
+  // - Battle Royale: un-triggered mines visible strictly if placed by the viewer (`ownerId === viewerId`)
+  const visibleMines = useMemo(() => {
+    if (!displayedBoard) return [];
+    const active = displayedBoard.ownMines.filter((m) => !m.triggered);
+    if (isFinished) return active;
+    if (isSpectator) return [];
+    if (isSharedBoard) {
+      return active.filter((m) => m.ownerId !== null && m.ownerId === room.viewerId);
+    }
+    if (displayedBoardOwnerId !== room.viewerId) {
+      return [];
+    }
+    return active;
+  }, [displayedBoard, displayedBoardOwnerId, isFinished, isSharedBoard, isSpectator, room.viewerId]);
+
   const lastShotHighlight =
     lastEvent?.type === 'shot_fired' &&
     displayedBoard &&
@@ -1409,12 +1490,13 @@ export function BattleView({
               : room.intelZones.filter((z) => z.targetPlayerId === displayedBoardOwnerId)
           }
           decoys={displayedBoard.ownDecoys}
-          mines={displayedBoard.ownMines}
+          mines={visibleMines}
           mapPings={mapPings.filter((p) => p.boardOwnerId === displayedBoardOwnerId)}
           repairedCoords={repairedCoordsMap[displayedBoardOwnerId] ?? []}
           battleEvents={battleEvents}
           sweepCommand={sweepCommand}
           highlightCoord={lastShotHighlight}
+          celebrationOrbit={showVictoryOverlay}
           flagshipShieldActive={
             activeView === 'own' || isSharedBoard
               ? Boolean(
@@ -1906,11 +1988,12 @@ export function BattleView({
         onSendChatMessage={onSendChatMessage}
       />
 
-      {isFinished && (
+      {showVictoryOverlay && isFinished && (
         <VictoryModal
           room={room}
           onVoteRematch={onVoteRematch}
           onReturnToLobby={onReturnToLobby}
+          onLeaveRoom={onLeaveRoom}
         />
       )}
     </div>

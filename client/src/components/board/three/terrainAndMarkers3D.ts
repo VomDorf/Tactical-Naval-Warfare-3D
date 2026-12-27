@@ -1094,7 +1094,55 @@ export class TerrainAndMarkers3D {
       const phase = cellHash(coord.x, coord.y, 13) * Math.PI * 2;
       const baseY = onShip ? 0.24 : 0.05;
 
-      if (state === 'hit' || state === 'mine_triggered') {
+      if (state === 'mine_triggered') {
+        // Distinct amber-crimson sea-mine detonation crater / warning ring on water
+        const g = new THREE.Group();
+        g.position.set(x, 0.055, z);
+
+        const outerMat = new THREE.MeshBasicMaterial({
+          color: 0xf97316,
+          transparent: true,
+          opacity: 0.92,
+          side: THREE.DoubleSide,
+          depthWrite: false
+        });
+        const outerRing = new THREE.Mesh(this.cleanOuterRingGeo, outerMat);
+        outerRing.position.y = 0.05;
+        g.add(outerRing);
+
+        const innerMat = new THREE.MeshStandardMaterial({
+          color: 0x2b160c,
+          emissive: 0xf59e0b,
+          emissiveIntensity: 1.25,
+          roughness: 0.7,
+          metalness: 0.25
+        });
+        const coreDisc = new THREE.Mesh(this.cleanInnerDiscGeo, innerMat);
+        coreDisc.position.y = 0.046;
+        g.add(coreDisc);
+
+        const barMat = new THREE.MeshBasicMaterial({
+          color: 0xfef08a,
+          transparent: true,
+          opacity: 0.9
+        });
+        const crossA = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.025, 0.065), barMat);
+        crossA.position.y = 0.065;
+        crossA.rotation.y = Math.PI / 4;
+        g.add(crossA);
+        const crossB = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.025, 0.065), barMat);
+        crossB.position.y = 0.065;
+        crossB.rotation.y = -Math.PI / 4;
+        g.add(crossB);
+
+        const smoke = new THREE.Mesh(this.smokePuffGeo, this.smokeDarkMat);
+        smoke.scale.setScalar(0.55);
+        smoke.position.set(0, 0.14, 0);
+        g.add(smoke);
+
+        this.hitAnims.push({ style: 'clean', halo: outerRing, emberCore: coreDisc, smokePuffs: [smoke], phase });
+        this.markersGroup.add(g);
+      } else if (state === 'hit') {
         const g = new THREE.Group();
         g.position.set(x, baseY, z);
 

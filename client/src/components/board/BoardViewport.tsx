@@ -56,6 +56,7 @@ export interface BoardViewportProps {
   interactive?: boolean;
   pingModeActive?: boolean;
   suppressHoverReticle?: boolean;
+  celebrationOrbit?: boolean;
   cursorStyle?: 'crosshair' | 'pointer' | 'grab' | 'not-allowed';
   largeBoard?: boolean;
   onCellClick?: (coord: Coord) => void;
@@ -96,6 +97,7 @@ export function BoardViewport({
   interactive = false,
   pingModeActive = false,
   suppressHoverReticle = false,
+  celebrationOrbit = false,
   cursorStyle = 'crosshair',
   largeBoard = false,
   onCellClick,
@@ -174,6 +176,7 @@ export function BoardViewport({
     flagshipShieldActive,
     jammingActive,
     suppressHoverReticle,
+    celebrationOrbit,
     boardOwnerId,
     viewerId,
     boardPalette
@@ -193,6 +196,7 @@ export function BoardViewport({
     flagshipShieldActive,
     jammingActive,
     suppressHoverReticle,
+    celebrationOrbit,
     boardOwnerId,
     viewerId,
     boardPalette

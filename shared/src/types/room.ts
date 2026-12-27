@@ -149,6 +149,8 @@ export interface SanitizedRoomState {
   winnerId: string | null;
   winnerTeamId: TeamId | null;
   victoryReason: VictoryReason | null;
+  /** Elapsed battle duration in milliseconds (frozen when phase === 'FINISHED'). */
+  matchDurationMs?: number;
   stats: PlayerMatchStatsDto[];
 }
 

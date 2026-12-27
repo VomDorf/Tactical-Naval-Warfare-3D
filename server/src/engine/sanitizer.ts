@@ -65,6 +65,35 @@ function canViewOwnerSecrets(
   return false;
 }
 
+/**
+ * Strict server-authoritative sea mine Fog-of-War projection:
+ * - Triggered mines (already detonated) and FINISHED phase reveal mines to everyone.
+ * - Spectators never receive un-triggered mines during active play.
+ * - Battle Royale / shared arena: nobody sees neutral map mines (`ownerId === null`);
+ *   ability-placed mines are visible EXCLUSIVELY to the player who placed them (`mine.ownerId === viewerId`).
+ * - 1v1, 2v2 & non-shared boards: mines on a board are visible EXCLUSIVELY to the owner
+ *   of that board (`board.ownerId === viewerId`) — never to opponents or other players.
+ */
+function canViewMine(
+  state: InternalRoomState,
+  board: InternalPlayerBoard,
+  mine: SeaMineDto,
+  viewerId: string,
+  viewerRole: ParticipantRole,
+  revealAllBoards: boolean
+): boolean {
+  if (mine.triggered || revealAllBoards) {
+    return true;
+  }
+  if (viewerRole !== 'player') {
+    return false;
+  }
+  if (state.modeConfig.sharedBoard || state.modeConfig.modeId === 'battle_royale') {
+    return mine.ownerId !== null && mine.ownerId === viewerId;
+  }
+  return board.ownerId === viewerId;
+}
+
 function sanitizeBoardForViewer(
   state: InternalRoomState,
   board: InternalPlayerBoard,
@@ -140,17 +169,8 @@ function sanitizeBoardForViewer(
     .map((d) => ({ ...d, coord: { ...d.coord } }));
 
   const ownMines: SeaMineDto[] = board.mines
-    .filter(
-      (mine) =>
-        mine.triggered ||
-        canViewOwnerSecrets(
-          state,
-          mine.ownerId,
-          viewerId,
-          viewerRole,
-          viewerTeamId,
-          revealAllBoards
-        )
+    .filter((mine) =>
+      canViewMine(state, board, mine, viewerId, viewerRole, revealAllBoards)
     )
     .map((m) => ({ ...m, coord: { ...m.coord } }));
 
@@ -314,6 +334,7 @@ export function sanitizeStateForPlayer(
         accuracyPercent,
         shipsLost,
         shipsSunk: p.stats.shipsSunk,
+        longestHitStreak: p.stats.longestHitStreak,
         abilitiesUsed: p.stats.abilitiesUsed,
         minesTriggered: p.stats.minesTriggered,
         cratesCollected: p.stats.cratesCollected
@@ -361,6 +382,14 @@ export function sanitizeStateForPlayer(
     winnerId: state.winnerId,
     winnerTeamId: state.winnerTeamId,
     victoryReason: state.victoryReason,
+    ...(state.battleStartedAtMs !== null
+      ? {
+          matchDurationMs: Math.max(
+            0,
+            (state.battleEndedAtMs ?? Date.now()) - state.battleStartedAtMs
+          )
+        }
+      : {}),
     stats
   };
 }

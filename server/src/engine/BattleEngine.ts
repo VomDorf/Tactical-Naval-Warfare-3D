@@ -223,6 +223,8 @@ export class BattleEngine {
     state.winnerId = null;
     state.winnerTeamId = null;
     state.victoryReason = null;
+    state.battleStartedAtMs = Date.now();
+    state.battleEndedAtMs = null;
     state.intelZones = [];
     state.battleLog = [];
     state.turnOrder = strategy.buildTurnOrder(state);
@@ -269,6 +271,8 @@ export class BattleEngine {
         hits: 0,
         misses: 0,
         shipsSunk: 0,
+        currentHitStreak: 0,
+        longestHitStreak: 0,
         abilitiesUsed: 0,
         minesTriggered: 0,
         cratesCollected: 0
@@ -383,6 +387,7 @@ export class BattleEngine {
     state.winnerId = victory.winnerId;
     state.winnerTeamId = victory.winnerTeamId;
     state.victoryReason = victory.reason;
+    state.battleEndedAtMs = Date.now();
     state.activeTurnPlayerId = null;
     state.turnDeadlineMs = null;
     state.shotsRemainingThisTurn = 0;

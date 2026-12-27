@@ -282,6 +282,7 @@ export interface PlayerMatchStatsDto {
   accuracyPercent: number;
   shipsLost: number;
   shipsSunk: number;
+  longestHitStreak: number;
   abilitiesUsed: number;
   minesTriggered: number;
   cratesCollected: number;

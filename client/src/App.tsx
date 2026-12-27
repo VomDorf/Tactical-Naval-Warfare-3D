@@ -148,6 +148,7 @@ export function App() {
           onSendChatMessage={store.sendChatMessage}
           onVoteRematch={store.voteRematch}
           onReturnToLobby={store.returnToLobby}
+          onLeaveRoom={store.leaveRoom}
           onEnemyGateChange={store.setEnemyPresentationGate}
         />
       )}

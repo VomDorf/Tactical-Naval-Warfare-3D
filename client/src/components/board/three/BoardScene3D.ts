@@ -56,6 +56,7 @@ export interface BoardSceneRenderState {
   viewerId?: string;
   boardPalette?: BoardColorPalette | null;
   visualEffects?: VisualEffectSettings;
+  celebrationOrbit?: boolean;
 }
 
 export interface CameraViewSnapshot {
@@ -285,6 +286,8 @@ export class BoardScene3D {
   private sweepStartAzim = 0;
   private sweepStartPanX = 0;
   private sweepStartPanZ = 0;
+  private celebrationOrbitAngle = 0;
+  private celebrationOrbitActive = false;
 
   private disposed = false;
 
@@ -1011,6 +1014,19 @@ export class BoardScene3D {
       if (u >= 1) {
         this.sweepPhase = 'idle';
       }
+    } else if (this.celebrationOrbitActive) {
+      // Gentle cinematic slow orbit over the battlefield behind the Victory/Defeat overlay
+      this.celebrationOrbitAngle += dtSec * 0.14;
+      const orbitDist = this.defaultDistance * 1.14;
+      const orbitElev = Math.max(0.62, this.defaultElevation * 0.9);
+      const orbitAzim = Math.sin(this.celebrationOrbitAngle) * 0.62;
+      const orbitLerp = 1 - Math.exp(-dtSec * 2.4);
+
+      this.camDist += (orbitDist - this.camDist) * orbitLerp;
+      this.camElev += (orbitElev - this.camElev) * orbitLerp;
+      this.camAzim += (orbitAzim - this.camAzim) * orbitLerp;
+      this.camPanX += (0 - this.camPanX) * orbitLerp;
+      this.camPanZ += (0 - this.camPanZ) * orbitLerp;
     } else {
       this.camDist += (this.targetDist - this.camDist) * alpha;
       this.camElev += (this.targetElev - this.camElev) * alpha;
@@ -1091,7 +1107,13 @@ export class BoardScene3D {
       );
     });
 
-    // Smooth camera damping + shake
+    // Smooth camera damping + shake (or cinematic celebration orbit on match end)
+    const nextOrbit = Boolean(state.celebrationOrbit);
+    if (nextOrbit && !this.celebrationOrbitActive) {
+      this.celebrationOrbitAngle = Math.asin(Math.max(-1, Math.min(1, this.camAzim / 0.62)));
+      this.sweepPhase = 'idle';
+    }
+    this.celebrationOrbitActive = nextOrbit;
     const camLerp = 1 - Math.exp(-dtSec * 12);
     this.updateCameraTransform(camLerp, dtSec);
 

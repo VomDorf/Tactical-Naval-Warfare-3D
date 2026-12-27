@@ -170,6 +170,8 @@ export class GameRoom {
       winnerId: null,
       winnerTeamId: null,
       victoryReason: null,
+      battleStartedAtMs: null,
+      battleEndedAtMs: null,
       lastActivityAt: Date.now()
     };
   }
@@ -438,6 +440,8 @@ export class GameRoom {
         hits: 0,
         misses: 0,
         shipsSunk: 0,
+        currentHitStreak: 0,
+        longestHitStreak: 0,
         abilitiesUsed: 0,
         minesTriggered: 0,
         cratesCollected: 0
@@ -553,6 +557,8 @@ export class GameRoom {
         hits: 0,
         misses: 0,
         shipsSunk: 0,
+        currentHitStreak: 0,
+        longestHitStreak: 0,
         abilitiesUsed: 0,
         minesTriggered: 0,
         cratesCollected: 0
@@ -745,6 +751,7 @@ export class GameRoom {
     this.state.winnerId = remainingOpponent;
     this.state.winnerTeamId = winnerTeamId;
     this.state.victoryReason = 'opponent_forfeit';
+    this.state.battleEndedAtMs = Date.now();
     this.state.activeTurnPlayerId = null;
     this.state.turnDeadlineMs = null;
     this.clearBotTimer();
@@ -806,6 +813,7 @@ export class GameRoom {
       this.state.winnerId = remainingOpponent;
       this.state.winnerTeamId = winnerTeamId;
       this.state.victoryReason = 'opponent_forfeit';
+      this.state.battleEndedAtMs = Date.now();
       this.state.activeTurnPlayerId = null;
       this.state.turnDeadlineMs = null;
       this.clearBotTimer();
@@ -1162,6 +1170,8 @@ export class GameRoom {
         hits: 0,
         misses: 0,
         shipsSunk: 0,
+        currentHitStreak: 0,
+        longestHitStreak: 0,
         abilitiesUsed: 0,
         minesTriggered: 0,
         cratesCollected: 0
@@ -1263,6 +1273,8 @@ export class GameRoom {
     this.state.winnerId = null;
     this.state.winnerTeamId = null;
     this.state.victoryReason = null;
+    this.state.battleStartedAtMs = null;
+    this.state.battleEndedAtMs = null;
     this.state.activeTurnPlayerId = null;
     this.state.turnDeadlineMs = null;
     this.state.turnNumber = 0;
@@ -1789,6 +1801,8 @@ export class GameRoom {
     this.state.winnerId = null;
     this.state.winnerTeamId = null;
     this.state.victoryReason = null;
+    this.state.battleStartedAtMs = null;
+    this.state.battleEndedAtMs = null;
     this.state.intelZones = [];
     this.state.battleLog = [];
 

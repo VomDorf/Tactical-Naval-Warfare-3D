@@ -177,6 +177,7 @@ export function resolveCellImpact(
     mine.triggered = true;
     attacker.stats.minesTriggered += 1;
     attacker.stats.misses += 1;
+    attacker.stats.currentHitStreak = 0;
 
     const drained = Math.min(attacker.commander.energy, mine.energyDrain);
     attacker.commander.energy = Math.max(0, attacker.commander.energy - mine.energyDrain);
@@ -250,6 +251,7 @@ export function resolveCellImpact(
     }
 
     attacker.stats.misses += 1;
+    attacker.stats.currentHitStreak = 0;
     // Recorded as 'hit' so enemy board shows a decoy hit without revealing it's a decoy!
     targetBoard.incomingShots.set(key, {
       coord: { ...coord },
@@ -310,6 +312,7 @@ export function resolveCellImpact(
 
   if (!hitShip) {
     attacker.stats.misses += 1;
+    attacker.stats.currentHitStreak = 0;
     targetBoard.incomingShots.set(key, {
       coord: { ...coord },
       state: 'miss',
@@ -408,6 +411,10 @@ export function resolveCellImpact(
     prevShotRecord?.wasRepaired || prevShotRecord?.state === 'repaired'
   );
   attacker.stats.hits += 1;
+  attacker.stats.currentHitStreak += 1;
+  if (attacker.stats.currentHitStreak > attacker.stats.longestHitStreak) {
+    attacker.stats.longestHitStreak = attacker.stats.currentHitStreak;
+  }
   hitShip.hitKeys.add(key);
 
   const allSegmentsHit = hitShip.cells.every((c) => hitShip.hitKeys.has(coordKey(c)));
