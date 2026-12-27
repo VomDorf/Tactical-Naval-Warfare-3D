@@ -482,6 +482,7 @@ describe('5. Human-like Bot Thinking Pause & Timer Cleanup', () => {
       options: {
         playerName: 'Human',
         visibility: 'private',
+        turnRule: 'alternating',
         ...commanderModeToFlags('none')
       }
     });
