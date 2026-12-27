@@ -174,6 +174,7 @@ export function BoardViewport({
     flagshipShieldActive,
     jammingActive,
     suppressHoverReticle,
+    boardOwnerId,
     viewerId,
     boardPalette
   });
@@ -192,6 +193,7 @@ export function BoardViewport({
     flagshipShieldActive,
     jammingActive,
     suppressHoverReticle,
+    boardOwnerId,
     viewerId,
     boardPalette
   };

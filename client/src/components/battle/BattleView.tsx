@@ -157,6 +157,12 @@ export function BattleView({
   const [cloudTransition, setCloudTransition] = useState<CloudTransitionState | null>(null);
   const [sweepCommand, setSweepCommand] = useState<CameraSweepCommand | null>(null);
   const [repairedCoordsMap, setRepairedCoordsMap] = useState<Record<string, Coord[]>>({});
+  // Delayed turn indicator synced with the end of the cloud transition so the top HUD
+  // never jumps prematurely while clouds are still crossing the board.
+  const [displayedActivePlayerId, setDisplayedActivePlayerId] = useState<string | null>(
+    () => room.activeTurnPlayerId
+  );
+  const [turnBannerAnimKey, setTurnBannerAnimKey] = useState<number>(0);
 
   const holdUntilRef = useRef<number>(0);
   const holdTimerRef = useRef<number | null>(null);
@@ -294,6 +300,34 @@ export function BattleView({
   useEffect(() => {
     setManualPeek(null);
   }, [room.activeTurnPlayerId, room.turnNumber]);
+
+  // Synchronize displayedActivePlayerId with the cloud transition:
+  // - Immediate when no board-swap cloud animation is pending/running (hit streaks, Battle Royale, spectator, finished).
+  // - Held steady during post-shot hold & cloud transition, then pops cleanly once clouds clear!
+  useEffect(() => {
+    const waitingForBoardSwap =
+      !isSharedBoard &&
+      !isSpectator &&
+      !isFinished &&
+      (cloudTransition !== null || (holdActive && desiredAutoView !== displayedView));
+
+    if (waitingForBoardSwap) return;
+
+    setDisplayedActivePlayerId((prev) => {
+      if (prev === room.activeTurnPlayerId) return prev;
+      setTurnBannerAnimKey((k) => k + 1);
+      return room.activeTurnPlayerId;
+    });
+  }, [
+    cloudTransition,
+    desiredAutoView,
+    displayedView,
+    holdActive,
+    isFinished,
+    isSharedBoard,
+    isSpectator,
+    room.activeTurnPlayerId
+  ]);
 
   // Clean up all timers and close enemy presentation gate on unmount
   useEffect(() => {
@@ -1307,27 +1341,32 @@ export function BattleView({
     t
   ]);
 
-  const isAllyTurnNow = Boolean(
+  const displayedActiveTurnPlayer =
+    room.players.find((p) => p.id === displayedActivePlayerId) ?? activeTurnPlayer;
+  const displayedIsMyTurn = Boolean(
+    !isSpectator && !isFinished && me && !me.eliminated && displayedActivePlayerId === me.id
+  );
+  const displayedIsAllyTurn = Boolean(
     !isSpectator &&
-      !isMyTurn &&
+      !displayedIsMyTurn &&
       me &&
       room.modeConfig.teamsEnabled &&
-      activeTurnPlayer &&
-      activeTurnPlayer.teamId === me.teamId &&
-      activeTurnPlayer.id !== me.id
+      displayedActiveTurnPlayer &&
+      displayedActiveTurnPlayer.teamId === me.teamId &&
+      displayedActiveTurnPlayer.id !== me.id
   );
 
   const turnBannerHeadline = isSpectator
     ? t('battle.turnBannerSpectator')
-    : isMyTurn
+    : displayedIsMyTurn
       ? t('battle.turnBannerYours')
-      : isAllyTurnNow
+      : displayedIsAllyTurn
         ? t('battle.turnBannerAlly')
         : t('battle.turnBannerEnemy');
 
   const turnBannerSubline = isSpectator
     ? turnRhythmLabel
-    : isMyTurn
+    : displayedIsMyTurn
       ? abilityInstruction ??
         (isSharedBoard
           ? t('battle.turnSubShared')
@@ -1335,7 +1374,7 @@ export function BattleView({
               name: activeEnemyPlayer?.name ?? t('battle.enemyFallback')
             }))
       : t('battle.turnSubOwnDefend', {
-          name: activeTurnPlayer?.name ?? t('battle.enemyFallback')
+          name: displayedActiveTurnPlayer?.name ?? t('battle.enemyFallback')
         });
 
   return (
@@ -1419,13 +1458,13 @@ export function BattleView({
           {/* Left Player (Friendly) */}
           {!isSharedBoard && leftHeroPlayer && (
             <div
-              className={`hud-versus-side ${room.activeTurnPlayerId === leftHeroPlayer.id ? 'is-turn' : ''}`}
+              className={`hud-versus-side ${displayedActivePlayerId === leftHeroPlayer.id ? 'is-turn' : ''}`}
             >
               {room.modeConfig.allowCommanders && (
                 <CommanderPortrait
                   commanderId={leftHeroPlayer.commander.commanderId}
                   size="sm"
-                  active={room.activeTurnPlayerId === leftHeroPlayer.id}
+                  active={displayedActivePlayerId === leftHeroPlayer.id}
                   eliminated={leftHeroPlayer.eliminated}
                 />
               )}
@@ -1512,12 +1551,13 @@ export function BattleView({
             </div>
 
             <div
-              className={`hud-turn-banner ${
+              key={turnBannerAnimKey}
+              className={`hud-turn-banner is-pop ${
                 isSpectator
                   ? 'is-spectator'
-                  : isMyTurn
+                  : displayedIsMyTurn
                     ? 'is-yours'
-                    : isAllyTurnNow
+                    : displayedIsAllyTurn
                       ? 'is-ally'
                       : 'is-enemy'
               }`}
@@ -1665,7 +1705,7 @@ export function BattleView({
           {/* Right Player (Enemy) */}
           {!isSharedBoard && rightHeroPlayer && (
             <div
-              className={`hud-versus-side is-right ${room.activeTurnPlayerId === rightHeroPlayer.id ? 'is-turn' : ''}`}
+              className={`hud-versus-side is-right ${displayedActivePlayerId === rightHeroPlayer.id ? 'is-turn' : ''}`}
             >
               <div className="hud-versus-info">
                 <div className="hud-versus-name">
@@ -1682,7 +1722,7 @@ export function BattleView({
                 <CommanderPortrait
                   commanderId={rightHeroPlayer.commander.commanderId}
                   size="sm"
-                  active={room.activeTurnPlayerId === rightHeroPlayer.id}
+                  active={displayedActivePlayerId === rightHeroPlayer.id}
                   eliminated={rightHeroPlayer.eliminated}
                 />
               )}

@@ -2655,6 +2655,21 @@ body {
   flex-wrap: wrap;
 }
 
+@keyframes hudTurnBannerPop {
+  0% {
+    opacity: 0;
+    transform: translateY(-3px) scale(0.95);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.hud-turn-banner.is-pop {
+  animation: hudTurnBannerPop 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
 .hud-turn-banner.is-yours {
   background: linear-gradient(90deg, rgba(20, 83, 45, 0.92), rgba(22, 101, 52, 0.88));
   border-color: #4ade80;

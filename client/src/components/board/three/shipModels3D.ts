@@ -14,6 +14,16 @@ export interface TurretRig3D {
   muzzleFlash: THREE.Mesh;
 }
 
+export interface BrokenShipAnimRig {
+  bowPivot: THREE.Group;
+  sternPivot: THREE.Group;
+  targetGap: number;
+  targetBowPosY: number;
+  targetSternPosY: number;
+  targetBowRot: [number, number, number];
+  targetSternRot: [number, number, number];
+}
+
 export interface ShipInstance3D {
   key: string;
   shipClass: string;
@@ -27,10 +37,14 @@ export interface ShipInstance3D {
   ecmRing: THREE.Mesh | null;
   wakeGroup: THREE.Group | null;
   sunkSmokePuffs?: THREE.Mesh[];
+  brokenRig?: BrokenShipAnimRig | null;
   phaseOffset: number;
   listDirection: number;
   isSunk: boolean;
   sunkProgress: number;
+  sinkAnimActive: boolean;
+  sinkAnimElapsed: number;
+  sinkAnimWasAfloat: boolean;
   isFlagship: boolean;
   worldX: number;
   worldZ: number;
@@ -559,8 +573,9 @@ function buildBrokenLinearShip(
   spanWidth: number,
   charMat: THREE.MeshStandardMaterial,
   smokeMat: THREE.MeshBasicMaterial,
-  extraDisposables: Array<{ dispose: () => void }>
-): { brokenGroup: THREE.Group; smokePuffs: THREE.Mesh[] } {
+  extraDisposables: Array<{ dispose: () => void }>,
+  startIntact = false
+): { brokenGroup: THREE.Group; smokePuffs: THREE.Mesh[]; brokenRig: BrokenShipAnimRig } {
   const brokenGroup = new THREE.Group();
   const bowPivot = new THREE.Group();
   const sternPivot = new THREE.Group();
@@ -609,12 +624,18 @@ function buildBrokenLinearShip(
   sternPivot.add(sternCap);
 
   // Subtle V-fracture pose: small center gap + opposing pitch (~9-10 deg) & roll (~5.5 deg)
-  const gap = 0.032;
-  bowPivot.position.set(gap, -0.02, 0);
-  bowPivot.rotation.set(0.095, 0.025, 0.155);
+  const targetGap = 0.032;
+  const targetBowPosY = -0.02;
+  const targetSternPosY = -0.025;
+  const targetBowRot: [number, number, number] = [0.095, 0.025, 0.155];
+  const targetSternRot: [number, number, number] = [-0.105, -0.025, -0.165];
 
-  sternPivot.position.set(-gap, -0.025, 0);
-  sternPivot.rotation.set(-0.105, -0.025, -0.165);
+  // Apply final broken pose first so the strict cell-bounds clamp measures the full tilted extent
+  bowPivot.position.set(targetGap, targetBowPosY, 0);
+  bowPivot.rotation.set(targetBowRot[0], targetBowRot[1], targetBowRot[2]);
+
+  sternPivot.position.set(-targetGap, targetSternPosY, 0);
+  sternPivot.rotation.set(targetSternRot[0], targetSternRot[1], targetSternRot[2]);
 
   brokenGroup.add(bowPivot, sternPivot);
 
@@ -640,6 +661,14 @@ function buildBrokenLinearShip(
   }
   brokenGroup.position.set(-center.x * clampScale, 0, -center.z * clampScale);
 
+  // When animating a fresh sinking, start both halves cleanly aligned before cracking apart!
+  if (startIntact) {
+    bowPivot.position.set(0, 0, 0);
+    bowPivot.rotation.set(0, 0, 0);
+    sternPivot.position.set(0, 0, 0);
+    sternPivot.rotation.set(0, 0, 0);
+  }
+
   // Minimal low dark smoke wisps rising softly from the center fracture seam (no flames!)
   const smokePuffs: THREE.Mesh[] = [];
   const puffGeo = new THREE.SphereGeometry(0.085, 8, 6);
@@ -651,7 +680,19 @@ function buildBrokenLinearShip(
     smokePuffs.push(puff);
   }
 
-  return { brokenGroup, smokePuffs };
+  return {
+    brokenGroup,
+    smokePuffs,
+    brokenRig: {
+      bowPivot,
+      sternPivot,
+      targetGap,
+      targetBowPosY,
+      targetSternPosY,
+      targetBowRot,
+      targetSternRot
+    }
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -1233,10 +1274,12 @@ export function createShipInstance3D(
   ship: PlacedShipDto | SunkShipDto,
   boardWidth: number,
   boardHeight: number,
-  isFlagship: boolean
+  isFlagship: boolean,
+  animateSinking?: { wasAfloat: boolean }
 ): ShipInstance3D {
   preloadDefaultShipModels();
   const isSunk = 'isSunk' in ship ? ship.isSunk : true;
+  const shouldAnimateSink = Boolean(isSunk && animateSinking);
   const key = `${ship.ownerId ?? 'own'}:${ship.templateId}`;
   const shipClass = ship.shipClass.toUpperCase();
 
@@ -1248,6 +1291,7 @@ export function createShipInstance3D(
   const radars: THREE.Object3D[] = [];
   const palette = createShipPalette(isSunk);
   let sunkSmokePuffs: THREE.Mesh[] = [];
+  let brokenRig: BrokenShipAnimRig | null = null;
 
   const charMat = new THREE.MeshStandardMaterial({
     color: 0x121417,
@@ -1566,16 +1610,18 @@ export function createShipInstance3D(
     // When sunk, split the exact original 3D ship cleanly down the middle into 2 tilted halves!
     if (isSunk && spanLength >= 2) {
       bobGroup.remove(modelGroup);
-      const { brokenGroup, smokePuffs } = buildBrokenLinearShip(
+      const { brokenGroup, smokePuffs, brokenRig: rig } = buildBrokenLinearShip(
         modelGroup,
         spanLength,
         spanWidth,
         charMat,
         sunkSmokeMat,
-        palette.extraDisposables
+        palette.extraDisposables,
+        shouldAnimateSink
       );
       bobGroup.add(brokenGroup);
       sunkSmokePuffs = smokePuffs;
+      brokenRig = rig;
     }
   }
 
@@ -1755,10 +1801,14 @@ export function createShipInstance3D(
     ecmRing,
     wakeGroup,
     sunkSmokePuffs,
+    brokenRig,
     phaseOffset: seed * Math.PI * 2,
     listDirection: seed > 0.5 ? 1 : -1,
     isSunk,
-    sunkProgress: isSunk ? 1 : 0,
+    sunkProgress: isSunk ? (shouldAnimateSink ? 0 : 1) : 0,
+    sinkAnimActive: shouldAnimateSink,
+    sinkAnimElapsed: 0,
+    sinkAnimWasAfloat: Boolean(animateSinking?.wasAfloat),
     isFlagship,
     worldX,
     worldZ,
@@ -1767,6 +1817,8 @@ export function createShipInstance3D(
     dispose
   };
 }
+
+const SINK_ANIM_DURATION_SEC = 1.55;
 
 /**
  * Animate ship buoyancy on 3D waves, sinking capsize, radar rotation,
@@ -1783,12 +1835,84 @@ export function updateShipInstance3D(
   const wave = sampleWaveHeight(inst.worldX, inst.worldZ, timeSec + inst.phaseOffset * 0.12);
 
   if (inst.isSunk) {
-    inst.sunkProgress = Math.min(1, inst.sunkProgress + dtSec * 0.95);
-    const ease = 1 - Math.pow(1 - inst.sunkProgress, 3);
-    // Low-in-water broken wreck posture (individual halves already carry their V-fracture pitch/roll)
-    inst.bobGroup.position.y = wave.y * 0.22 - ease * 0.11;
-    inst.bobGroup.rotation.x = inst.listDirection * ease * 0.09 + Math.sin(timeSec * 0.75 + inst.phaseOffset) * 0.015;
-    inst.bobGroup.rotation.z = Math.cos(timeSec * 0.6 + inst.phaseOffset) * 0.012;
+    if (inst.sinkAnimActive) {
+      inst.sinkAnimElapsed += dtSec;
+      const t = Math.min(1, inst.sinkAnimElapsed / SINK_ANIM_DURATION_SEC);
+      inst.sunkProgress = t;
+
+      // Animated mid-hull fracture & buckle (0.22s -> 1.48s) with heavy ease-out inertia
+      const crackU = Math.max(0, Math.min(1, (inst.sinkAnimElapsed - 0.22) / 1.26));
+      const crackEase = 1 - Math.pow(1 - crackU, 3);
+      const snapJolt =
+        Math.sin(Math.min(1, inst.sinkAnimElapsed / 0.34) * Math.PI) * 0.045;
+
+      if (inst.brokenRig) {
+        const rig = inst.brokenRig;
+        rig.bowPivot.position.set(
+          rig.targetGap * crackEase,
+          rig.targetBowPosY * crackEase + snapJolt * 0.28,
+          0
+        );
+        rig.bowPivot.rotation.set(
+          rig.targetBowRot[0] * crackEase,
+          rig.targetBowRot[1] * crackEase,
+          rig.targetBowRot[2] * crackEase + snapJolt
+        );
+        rig.sternPivot.position.set(
+          -rig.targetGap * crackEase,
+          rig.targetSternPosY * crackEase + snapJolt * 0.28,
+          0
+        );
+        rig.sternPivot.rotation.set(
+          rig.targetSternRot[0] * crackEase,
+          rig.targetSternRot[1] * crackEase,
+          rig.targetSternRot[2] * crackEase - snapJolt
+        );
+      }
+
+      const finalY = wave.y * 0.22 - 0.11;
+      if (inst.sinkAnimWasAfloat) {
+        // Own board: seamless transition from afloat -> blast jolt -> heavy sink into waterline
+        if (inst.sinkAnimElapsed < 0.24) {
+          const joltU = inst.sinkAnimElapsed / 0.24;
+          inst.bobGroup.position.y = wave.y + Math.sin(joltU * Math.PI) * 0.055;
+        } else {
+          const sinkU = Math.min(1, (inst.sinkAnimElapsed - 0.24) / (SINK_ANIM_DURATION_SEC - 0.24));
+          const sinkEase = 1 - Math.pow(1 - sinkU, 3);
+          inst.bobGroup.position.y = wave.y * (1 - sinkEase) + finalY * sinkEase;
+        }
+      } else {
+        // Enemy board: dramatic breach upward out of the water plumes (0..0.34s), then heavy crack & sink
+        if (inst.sinkAnimElapsed < 0.34) {
+          const breachU = inst.sinkAnimElapsed / 0.34;
+          const breachEase = 1 - Math.pow(1 - breachU, 3);
+          inst.bobGroup.position.y = -0.34 + (0.08 - -0.34) * breachEase;
+        } else {
+          const sinkU = Math.min(1, (inst.sinkAnimElapsed - 0.34) / (SINK_ANIM_DURATION_SEC - 0.34));
+          const sinkEase = 1 - Math.pow(1 - sinkU, 2.6);
+          inst.bobGroup.position.y = 0.08 + (finalY - 0.08) * sinkEase;
+        }
+      }
+
+      const listEase = 1 - Math.pow(1 - t, 3);
+      inst.bobGroup.rotation.x =
+        inst.listDirection * listEase * 0.09 +
+        Math.sin(timeSec * 0.75 + inst.phaseOffset) * 0.015 +
+        snapJolt * inst.listDirection;
+      inst.bobGroup.rotation.z = Math.cos(timeSec * 0.6 + inst.phaseOffset) * 0.012;
+
+      if (t >= 1) {
+        inst.sinkAnimActive = false;
+        inst.sunkProgress = 1;
+      }
+    } else {
+      inst.sunkProgress = Math.min(1, inst.sunkProgress + dtSec * 0.95);
+      const ease = 1 - Math.pow(1 - inst.sunkProgress, 3);
+      // Low-in-water broken wreck posture (individual halves already carry their V-fracture pitch/roll)
+      inst.bobGroup.position.y = wave.y * 0.22 - ease * 0.11;
+      inst.bobGroup.rotation.x = inst.listDirection * ease * 0.09 + Math.sin(timeSec * 0.75 + inst.phaseOffset) * 0.015;
+      inst.bobGroup.rotation.z = Math.cos(timeSec * 0.6 + inst.phaseOffset) * 0.012;
+    }
 
     if (inst.sunkSmokePuffs) {
       for (let i = 0; i < inst.sunkSmokePuffs.length; i += 1) {

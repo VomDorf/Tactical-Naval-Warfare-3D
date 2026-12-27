@@ -137,7 +137,9 @@ function playSoundForBattleEvent(
       soundEngine.hitExplosion();
       break;
     case 'storm_updated':
-      if (evt.damagedCells.length > 0) {
+      if (evt.damagedCells.some((c) => Boolean(c.sunkShip))) {
+        soundEngine.shipSunk();
+      } else if (evt.damagedCells.length > 0) {
         soundEngine.hitExplosion();
       }
       break;

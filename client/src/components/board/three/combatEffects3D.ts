@@ -13,7 +13,7 @@ import {
 export const SHOT_FLIGHT_DURATION_MS = 450;
 export const SALVO_FLIGHT_DURATION_MS = 450;
 
-const MAX_PARTICLES = 240;
+const MAX_PARTICLES = 360;
 
 interface ParticleSlot {
   active: boolean;
@@ -82,6 +82,20 @@ interface RepairSequence3D {
   ringStage: number;
 }
 
+interface SinkingSequence3D {
+  foamMesh: THREE.Mesh;
+  foamMat: THREE.MeshBasicMaterial;
+  foamGeo: THREE.BufferGeometry;
+  cellWorlds: Array<{ x: number; z: number }>;
+  centerX: number;
+  centerZ: number;
+  spanLen: number;
+  age: number;
+  maxAge: number;
+  blastStage: number;
+  smokeTimer: number;
+}
+
 export interface TurretFirePulse {
   targetWorldX: number;
   targetWorldZ: number;
@@ -108,6 +122,7 @@ export class CombatEffects3D {
   private readonly fireballs: Fireball3D[] = [];
   private readonly shieldPulses: ShieldPulse3D[] = [];
   private readonly repairSequences: RepairSequence3D[] = [];
+  private readonly sinkingSequences: SinkingSequence3D[] = [];
 
   private readonly shellGeo = new THREE.SphereGeometry(0.085, 8, 8);
   private readonly shellMat = new THREE.MeshBasicMaterial({ color: 0xffe58f });
@@ -476,9 +491,156 @@ export class CombatEffects3D {
     };
   }
 
+  /**
+   * Dedicated cinematic ship-sinking sequence (~1.6–2.0s), completely independent
+   * of the player's OPTIK hit-marker setting:
+   * 1. Detonation flash + dynamic PointLight (~320ms) + crisp white shockwave ring + damped camera shake (~360ms)
+   * 2. Multi-stage water fountains/spray columns + dark hull debris & embers with gravity
+   * 3. Expanding & fading white foam carpet along the hull line + dissipating dark smoke (~2.0s)
+   */
+  public triggerShipSinkingSequence(cells: ReadonlyArray<Coord>, wasAfloat: boolean): void {
+    if (cells.length === 0) return;
+
+    const cellWorlds = cells.map((c) => this.gridToWorld(c));
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minZ = Infinity;
+    let maxZ = -Infinity;
+    for (const w of cellWorlds) {
+      if (w.x < minX) minX = w.x;
+      if (w.x > maxX) maxX = w.x;
+      if (w.z < minZ) minZ = w.z;
+      if (w.z > maxZ) maxZ = w.z;
+    }
+
+    const centerX = (minX + maxX) * 0.5;
+    const centerZ = (minZ + maxZ) * 0.5;
+    const spanX = Math.max(1, maxX - minX + 1);
+    const spanZ = Math.max(1, maxZ - minZ + 1);
+    const spanLen = Math.max(spanX, spanZ);
+
+    // 1. Bright central flash PointLight (~320ms decay) + weighty damped camera shake (~360ms)
+    this.impactLight.color.setHex(0xfff1c1);
+    this.impactLight.position.set(centerX, 1.55, centerZ);
+    this.impactLightIntensity = Math.max(this.impactLightIntensity, 26);
+
+    this.shakeTimeLeft = Math.max(this.shakeTimeLeft, 0.36);
+    this.shakeIntensity = Math.max(this.shakeIntensity, 0.22);
+
+    // 2. Crisp white surface shockwave ring + fiery inner pressure ring
+    this.spawnRing(centerX, centerZ, 0xf8fafc, Math.max(2.5, spanLen * 0.92), 0.56);
+    this.spawnRing(centerX, centerZ, 0xff7a1a, Math.max(1.8, spanLen * 0.65), 0.48);
+
+    // 3. Primary central fireball
+    const fbMat = new THREE.MeshBasicMaterial({
+      color: 0xfff3b0,
+      transparent: true,
+      opacity: 0.96
+    });
+    const fb = new THREE.Mesh(this.fireballGeo, fbMat);
+    fb.position.set(centerX, 0.32, centerZ);
+    fb.scale.setScalar(0.42);
+    this.root.add(fb);
+    this.fireballs.push({ mesh: fb, age: 0, maxAge: 0.52 });
+
+    // 4. Multi-stage water fountains / spray columns along the hull
+    const plumeIndices =
+      cellWorlds.length <= 2
+        ? cellWorlds.map((_, idx) => idx)
+        : [0, Math.floor(cellWorlds.length / 2), cellWorlds.length - 1];
+    for (const idx of plumeIndices) {
+      const cw = cellWorlds[idx]!;
+      const plumeMat = new THREE.MeshStandardMaterial({
+        color: 0xf0f9ff,
+        emissive: 0x7dd3fc,
+        emissiveIntensity: 0.22,
+        transparent: true,
+        opacity: 0.9,
+        roughness: 0.28
+      });
+      const plume = new THREE.Mesh(this.plumeGeo, plumeMat);
+      plume.position.set(cw.x, 0.0, cw.z);
+      this.root.add(plume);
+      this.plumes.push({ mesh: plume, age: 0, maxAge: 0.78 });
+    }
+
+    // 5. High-velocity water spray droplets arcing up & falling back with gravity
+    const sprayCount = wasAfloat ? 34 : 44;
+    for (let i = 0; i < sprayCount; i += 1) {
+      const origin = cellWorlds[i % cellWorlds.length]!;
+      const ang = Math.random() * Math.PI * 2;
+      const spd = 0.7 + Math.random() * 2.1;
+      this.spawnParticle(
+        origin.x + (Math.random() - 0.5) * 0.45,
+        0.1,
+        origin.z + (Math.random() - 0.5) * 0.45,
+        Math.cos(ang) * spd,
+        3.0 + Math.random() * 2.6,
+        Math.sin(ang) * spd,
+        8.6,
+        0.78,
+        0.16,
+        0.65 + Math.random() * 0.35,
+        i % 3 === 0 ? 0xf8fafc : i % 3 === 1 ? 0xe0f2fe : 0xbae6fd
+      );
+    }
+
+    // 6. Dark hull debris chunks & bright sparks launching upward with gravity
+    const debrisCount = 26;
+    for (let i = 0; i < debrisCount; i += 1) {
+      const origin = cellWorlds[i % cellWorlds.length]!;
+      const ang = Math.random() * Math.PI * 2;
+      const spd = 0.9 + Math.random() * 2.6;
+      const isSpark = i % 2 === 0;
+      this.spawnParticle(
+        origin.x + (Math.random() - 0.5) * 0.3,
+        0.26,
+        origin.z + (Math.random() - 0.5) * 0.3,
+        Math.cos(ang) * spd,
+        2.6 + Math.random() * 2.9,
+        Math.sin(ang) * spd,
+        8.0,
+        isSpark ? 0.65 : 0.72,
+        isSpark ? 0.08 : 0.32,
+        0.6 + Math.random() * 0.45,
+        isSpark ? (i % 4 === 0 ? 0xfef08a : 0xf97316) : i % 3 === 0 ? 0x1e293b : 0x334155
+      );
+    }
+
+    // 7. White foam/spray carpet along the hull line that swells as the ship breaks & sinks, then fades
+    const foamGeo = new THREE.PlaneGeometry(spanX * 1.12, spanZ * 1.12);
+    foamGeo.rotateX(-Math.PI / 2);
+    const foamMat = new THREE.MeshBasicMaterial({
+      color: 0xf1f5f9,
+      transparent: true,
+      opacity: 0.0,
+      side: THREE.DoubleSide,
+      depthWrite: false
+    });
+    const foamMesh = new THREE.Mesh(foamGeo, foamMat);
+    foamMesh.position.set(centerX, 0.036, centerZ);
+    foamMesh.scale.set(0.65, 1, 0.65);
+    this.root.add(foamMesh);
+
+    this.sinkingSequences.push({
+      foamMesh,
+      foamMat,
+      foamGeo,
+      cellWorlds,
+      centerX,
+      centerZ,
+      spanLen,
+      age: 0,
+      maxAge: 2.05,
+      blastStage: 0,
+      smokeTimer: 0
+    });
+  }
+
   public getCameraShakeOffset(): { x: number; y: number } {
     if (this.shakeTimeLeft <= 0) return { x: 0, y: 0 };
-    const amp = this.shakeIntensity * (this.shakeTimeLeft / 0.35);
+    const norm = Math.min(1, this.shakeTimeLeft / 0.36);
+    const amp = this.shakeIntensity * Math.pow(norm, 1.4);
     return {
       x: (Math.random() - 0.5) * 2 * amp,
       y: (Math.random() - 0.5) * 2 * amp
@@ -617,8 +779,97 @@ export class CombatEffects3D {
 
     // Decay impact PointLight & camera shake
     if (this.impactLightIntensity > 0) {
-      this.impactLightIntensity = Math.max(0, this.impactLightIntensity - dtSec * 36);
+      this.impactLightIntensity = Math.max(0, this.impactLightIntensity - dtSec * 48);
       this.impactLight.intensity = this.impactLightIntensity;
+    }
+
+    // Step dedicated cinematic ship-sinking sequences (secondary hull blasts, foam carpet & clearing smoke)
+    for (let i = this.sinkingSequences.length - 1; i >= 0; i -= 1) {
+      const seq = this.sinkingSequences[i]!;
+      seq.age += dtSec;
+      const t = Math.min(1, seq.age / seq.maxAge);
+
+      // Staggered secondary explosions along the hull at 0.14s and 0.30s
+      if (seq.blastStage === 0 && seq.age >= 0.14) {
+        seq.blastStage = 1;
+        const c = seq.cellWorlds[0]!;
+        const fbMat = new THREE.MeshBasicMaterial({
+          color: 0xff8c1a,
+          transparent: true,
+          opacity: 0.92
+        });
+        const fb = new THREE.Mesh(this.fireballGeo, fbMat);
+        fb.position.set(c.x, 0.28, c.z);
+        fb.scale.setScalar(0.32);
+        this.root.add(fb);
+        this.fireballs.push({ mesh: fb, age: 0, maxAge: 0.44 });
+        this.spawnRing(seq.centerX, seq.centerZ, 0xe0f2fe, Math.max(2.1, seq.spanLen * 0.78), 0.7);
+      } else if (seq.blastStage === 1 && seq.age >= 0.3) {
+        seq.blastStage = 2;
+        const c = seq.cellWorlds[seq.cellWorlds.length - 1]!;
+        const fbMat = new THREE.MeshBasicMaterial({
+          color: 0xf97316,
+          transparent: true,
+          opacity: 0.88
+        });
+        const fb = new THREE.Mesh(this.fireballGeo, fbMat);
+        fb.position.set(c.x, 0.24, c.z);
+        fb.scale.setScalar(0.3);
+        this.root.add(fb);
+        this.fireballs.push({ mesh: fb, age: 0, maxAge: 0.42 });
+
+        // Secondary splash plume as broken hull slams into the water
+        const plumeMat = new THREE.MeshStandardMaterial({
+          color: 0xe6f6ff,
+          emissive: 0x38bdf8,
+          emissiveIntensity: 0.18,
+          transparent: true,
+          opacity: 0.82,
+          roughness: 0.32
+        });
+        const plume = new THREE.Mesh(this.plumeGeo, plumeMat);
+        plume.position.set(seq.centerX, 0, seq.centerZ);
+        this.root.add(plume);
+        this.plumes.push({ mesh: plume, age: 0, maxAge: 0.68 });
+      }
+
+      // White foam/spray carpet swells during 0..0.55s, then smoothly fades out by 2.05s
+      const foamRise = Math.min(1, seq.age / 0.42);
+      const foamFade = seq.age < 0.65 ? 1 : Math.max(0, 1 - (seq.age - 0.65) / (seq.maxAge - 0.65));
+      const foamScale = 0.68 + Math.min(1, seq.age / 0.85) * 0.42;
+      seq.foamMesh.scale.set(foamScale, 1, foamScale);
+      seq.foamMat.opacity = 0.56 * foamRise * foamFade;
+
+      // Billowing dark smoke during the first 1.05s, dissipating cleanly so the wreck stays crisp
+      if (seq.age < 1.05) {
+        seq.smokeTimer += dtSec;
+        if (seq.smokeTimer >= 0.065) {
+          seq.smokeTimer = 0;
+          const origin = seq.cellWorlds[Math.floor(Math.random() * seq.cellWorlds.length)]!;
+          const ang = Math.random() * Math.PI * 2;
+          const spd = 0.18 + Math.random() * 0.45;
+          this.spawnParticle(
+            origin.x + (Math.random() - 0.5) * 0.35,
+            0.22,
+            origin.z + (Math.random() - 0.5) * 0.35,
+            Math.cos(ang) * spd,
+            0.85 + Math.random() * 0.75,
+            Math.sin(ang) * spd,
+            -0.25,
+            0.95,
+            2.15,
+            0.85 + Math.random() * 0.35,
+            Math.random() < 0.5 ? 0x1e293b : 0x334155
+          );
+        }
+      }
+
+      if (t >= 1) {
+        this.root.remove(seq.foamMesh);
+        seq.foamGeo.dispose();
+        seq.foamMat.dispose();
+        this.sinkingSequences.splice(i, 1);
+      }
     }
 
     // Step active 2.5s Ironclad repair sequences (beam pulse, staggered rings & continuous sparks)
@@ -948,5 +1199,11 @@ export class CombatEffects3D {
       rs.innerBeam.geometry.dispose();
       (rs.innerBeam.material as THREE.Material).dispose();
     }
+    for (const seq of this.sinkingSequences) {
+      this.root.remove(seq.foamMesh);
+      seq.foamGeo.dispose();
+      seq.foamMat.dispose();
+    }
+    this.sinkingSequences.length = 0;
   }
 }

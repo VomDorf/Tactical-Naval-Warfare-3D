@@ -3,18 +3,19 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
-import type {
-  BattleRealtimeEvent,
-  Coord,
-  DecoyBuoyDto,
-  DeploymentZoneDto,
-  IntelZoneDto,
-  MapPingDto,
-  PlacedShipDto,
-  RevealedCellDto,
-  SeaMineDto,
-  SunkShipDto,
-  TerrainState
+import {
+  coordKey,
+  type BattleRealtimeEvent,
+  type Coord,
+  type DecoyBuoyDto,
+  type DeploymentZoneDto,
+  type IntelZoneDto,
+  type MapPingDto,
+  type PlacedShipDto,
+  type RevealedCellDto,
+  type SeaMineDto,
+  type SunkShipDto,
+  type TerrainState
 } from '@schiffe/shared';
 import type { ArenaTheme, ArenaThemeId } from '../../../themes/arenaThemes.js';
 import type { BoardColorPalette } from '../../../themes/boardColors.js';
@@ -49,6 +50,7 @@ export interface BoardSceneRenderState {
   flagshipShieldActive: boolean;
   jammingActive: boolean;
   suppressHoverReticle?: boolean;
+  boardOwnerId?: string;
   viewerId?: string;
   boardPalette?: BoardColorPalette | null;
   visualEffects?: VisualEffectSettings;
@@ -207,6 +209,8 @@ export class BoardScene3D {
 
   private readonly shipInstances = new Map<string, ShipInstance3D>();
   private lastShipsHash = '';
+  private lastBoardOwnerId: string | undefined = undefined;
+  private hasCompletedInitialSync = false;
 
   // Frame materials & dynamic coordinate canvases
   private frameOuterMat!: THREE.MeshStandardMaterial;
@@ -759,16 +763,22 @@ export class BoardScene3D {
     return { x: gx, y: gy };
   }
 
-  private syncShips(ships: ReadonlyArray<PlacedShipDto | SunkShipDto>): void {
-    const hash = ships
+  private syncShips(
+    ships: ReadonlyArray<PlacedShipDto | SunkShipDto>,
+    boardOwnerId?: string
+  ): void {
+    const boardChanged =
+      this.hasCompletedInitialSync && boardOwnerId !== this.lastBoardOwnerId;
+    const allowSinkAnimation = this.hasCompletedInitialSync && !boardChanged;
+
+    const hash = `${boardOwnerId ?? ''}|${ships
       .map((s) => {
         const isSunk = 'isSunk' in s ? s.isSunk : true;
         const cellsSig = s.cells.map((c) => `${c.x},${c.y}`).join(';');
         return `${s.ownerId ?? 'own'}:${s.templateId}:${s.origin.x},${s.origin.y}:${s.orientation}:${isSunk ? 1 : 0}:${cellsSig}`;
       })
-      .join('|');
+      .join('|')}`;
     if (hash === this.lastShipsHash) return;
-    this.lastShipsHash = hash;
 
     // Identify flagship (prefer explicit isFlagship flag, fallback to largest intact ship)
     let flagshipKey: string | null = null;
@@ -790,6 +800,7 @@ export class BoardScene3D {
       }
     }
 
+    let deferredAnySink = false;
     const activeKeys = new Set<string>();
     for (const s of ships) {
       const key = `${s.ownerId ?? 'own'}:${s.templateId}`;
@@ -799,6 +810,19 @@ export class BoardScene3D {
       const cellsSig = s.cells.map((c) => `${c.x},${c.y}`).join(';');
 
       const existing = this.shipInstances.get(key);
+      const isNewlySunk = isSunk && (!existing || !existing.isSunk);
+
+      // Hold the newly-sunk ship transition while its fatal shell is still in mid-air
+      // so the hull snaps & explodes on exact impact (t = 0.0s), never prematurely!
+      if (
+        allowSinkAnimation &&
+        isNewlySunk &&
+        s.cells.some((c) => this.combatEffects.inFlightCellKeys.has(coordKey(c)))
+      ) {
+        deferredAnySink = true;
+        continue;
+      }
+
       const needsRebuild =
         !existing ||
         existing.orientation !== s.orientation ||
@@ -807,13 +831,25 @@ export class BoardScene3D {
         existing.isSunk !== isSunk;
 
       if (needsRebuild) {
+        const wasAfloat = Boolean(existing && !existing.isSunk);
         if (existing) {
           this.shipsGroup.remove(existing.root);
           existing.dispose();
         }
-        const created = createShipInstance3D(s, this.boardWidth, this.boardHeight, isFlagship);
+        const shouldPlaySink = allowSinkAnimation && isNewlySunk;
+        const created = createShipInstance3D(
+          s,
+          this.boardWidth,
+          this.boardHeight,
+          isFlagship,
+          shouldPlaySink ? { wasAfloat } : undefined
+        );
         this.shipInstances.set(key, created);
         this.shipsGroup.add(created.root);
+
+        if (shouldPlaySink) {
+          this.combatEffects.triggerShipSinkingSequence(s.cells, wasAfloat);
+        }
       }
     }
 
@@ -825,6 +861,10 @@ export class BoardScene3D {
         this.shipInstances.delete(key);
       }
     });
+
+    this.lastBoardOwnerId = boardOwnerId;
+    this.hasCompletedInitialSync = true;
+    this.lastShipsHash = deferredAnySink ? '' : hash;
   }
 
   private updateCameraTransform(alpha: number, dtSec = 0.016): void {
@@ -897,15 +937,15 @@ export class BoardScene3D {
     this.water.update(timeSec);
     this.environmentDecor.update(timeSec, dtSec);
 
-    this.syncShips(state.ships);
+    // Step combat VFX first so impacts immediately release held markers & trigger ship sinking at t = 0.0s
+    this.combatEffects.update(dtSec, state.ships, state.revealedCells);
+
+    this.syncShips(state.ships, state.boardOwnerId);
     this.terrainAndMarkers.syncIslands(state.terrain.islands, theme);
     this.terrainAndMarkers.syncStorm(state.terrain.storm);
     this.terrainAndMarkers.syncDeploymentZone(state.deploymentZone ?? null);
     this.terrainAndMarkers.syncSupplyCrates(state.terrain.supplyCrates);
     this.terrainAndMarkers.syncMinesAndDecoys(state.mines, state.decoys);
-
-    // Step combat VFX first so impacts immediately release held markers
-    this.combatEffects.update(dtSec, state.ships, state.revealedCells);
 
     this.terrainAndMarkers.syncRevealedMarkers(
       state.revealedCells,
