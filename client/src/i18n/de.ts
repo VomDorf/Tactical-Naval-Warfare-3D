@@ -790,7 +790,17 @@ export const de = {
   'invite.subtitlePublic': 'Gib einfach deinen Rufnamen ein und tritt der Lobby direkt bei.',
   'invite.joinNowBtn': 'JETZT BEITRETEN',
   'invite.dismiss': 'Andere Lobby wählen',
-  'invite.wrongPassword': 'Das Passwort im Einladungslink ist nicht mehr gültig. Bitte gib das aktuelle Passwort ein.'
+  'invite.wrongPassword': 'Das Passwort im Einladungslink ist nicht mehr gültig. Bitte gib das aktuelle Passwort ein.',
+
+  // Dynamic Commander Fleet Shape Preview
+  'fleetPreview.sectionLabel': 'SCHIFFSFORMEN',
+  'fleetPreview.cellsCount': '{count} Felder',
+  'fleetPreview.specialBadge': 'SONDERFORM',
+  'fleetPreview.tooltipSpecial': '{name} · {count} Felder (Sonderform)',
+  'fleetPreview.tooltipStandard': '{name} · {count} Felder',
+  'commander.cosmeticOnlyHint': 'Nur optisch (Klassik-Regeln)',
+  'cmdInfo.cosmeticOnlyDesc':
+    'In den aktuellen Lobby-Einstellungen sind sowohl Kommandanten-Fähigkeiten als auch Sonder-Schiffsformen deaktiviert. Deine Wahl bestimmt daher rein dein Porträt und Erscheinungsbild.'
 } as const;
 
 export type TranslationKey = keyof typeof de;

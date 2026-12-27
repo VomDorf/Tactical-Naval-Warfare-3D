@@ -792,5 +792,15 @@ export const en: Record<TranslationKey, string> = {
   'invite.subtitlePublic': 'Just enter your callsign and jump straight into the lobby.',
   'invite.joinNowBtn': 'JOIN NOW',
   'invite.dismiss': 'Choose a different lobby',
-  'invite.wrongPassword': 'The password in the invite link is no longer valid. Please enter the current password.'
+  'invite.wrongPassword': 'The password in the invite link is no longer valid. Please enter the current password.',
+
+  // Dynamic Commander Fleet Shape Preview
+  'fleetPreview.sectionLabel': 'SHIP SHAPES',
+  'fleetPreview.cellsCount': '{count} cells',
+  'fleetPreview.specialBadge': 'SPECIAL',
+  'fleetPreview.tooltipSpecial': '{name} · {count} cells (Special shape)',
+  'fleetPreview.tooltipStandard': '{name} · {count} cells',
+  'commander.cosmeticOnlyHint': 'Cosmetic only (Classic rules)',
+  'cmdInfo.cosmeticOnlyDesc':
+    'Both commander abilities and special ship shapes are disabled in the current lobby settings. Your selection is purely cosmetic for your portrait and identity.'
 };

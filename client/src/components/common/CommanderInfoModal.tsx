@@ -4,13 +4,21 @@ import { soundEngine } from '../../audio/index.js';
 import { useI18n } from '../../i18n/LanguageContext.js';
 import type { TranslationKey } from '../../i18n/index.js';
 import { CommanderPortrait } from '../portraits/CommanderPortrait.js';
+import { FleetShapePreview } from './FleetShapePreview.js';
 
 export interface CommanderInfoModalProps {
   commanderId: CommanderId | null;
+  abilitiesEnabled?: boolean;
+  shapesEnabled?: boolean;
   onClose: () => void;
 }
 
-export function CommanderInfoModal({ commanderId, onClose }: CommanderInfoModalProps) {
+export function CommanderInfoModal({
+  commanderId,
+  abilitiesEnabled = true,
+  shapesEnabled = true,
+  onClose
+}: CommanderInfoModalProps) {
   const { t } = useI18n();
 
   useEffect(() => {
@@ -28,6 +36,7 @@ export function CommanderInfoModal({ commanderId, onClose }: CommanderInfoModalP
   const cmd = COMMANDER_BY_ID[commanderId];
   if (!cmd) return null;
 
+  const cosmeticOnly = !abilitiesEnabled && !shapesEnabled;
   const tipsLines = t(`cmdInfo.${cmd.id}.tips` as TranslationKey)
     .split('\n')
     .filter((line) => line.trim().length > 0);
@@ -53,21 +62,23 @@ export function CommanderInfoModal({ commanderId, onClose }: CommanderInfoModalP
                 {cmd.codename}
               </div>
               <h2 className="cic-modal-title">{t(`cmd.${cmd.id}.name` as TranslationKey)}</h2>
-              <div className="cmd-info-badges">
-                <span
-                  className="tag-inline"
-                  style={{ borderColor: cmd.accentColor, color: cmd.accentColor }}
-                >
-                  {t('cmdInfo.costLabel')}: {cmd.activeAbility.energyCost}
-                </span>
-                <span className="tag-inline">
-                  {t('cmdInfo.cooldownLabel')}:{' '}
-                  {t('cmdInfo.cooldownTurns', { turns: cmd.activeAbility.cooldownTurns })}
-                </span>
-                <span className="tag-inline">
-                  {t('cmdInfo.startEnergyLabel')}: {cmd.startingEnergy}
-                </span>
-              </div>
+              {abilitiesEnabled && (
+                <div className="cmd-info-badges">
+                  <span
+                    className="tag-inline"
+                    style={{ borderColor: cmd.accentColor, color: cmd.accentColor }}
+                  >
+                    {t('cmdInfo.costLabel')}: {cmd.activeAbility.energyCost}
+                  </span>
+                  <span className="tag-inline">
+                    {t('cmdInfo.cooldownLabel')}:{' '}
+                    {t('cmdInfo.cooldownTurns', { turns: cmd.activeAbility.cooldownTurns })}
+                  </span>
+                  <span className="tag-inline">
+                    {t('cmdInfo.startEnergyLabel')}: {cmd.startingEnergy}
+                  </span>
+                </div>
+              )}
             </div>
           </div>
 
@@ -85,72 +96,93 @@ export function CommanderInfoModal({ commanderId, onClose }: CommanderInfoModalP
         </div>
 
         <div className="cmd-info-body">
-          {/* Passive Ability */}
-          <section className="cmd-info-section">
-            <div className="cmd-info-section-head">
-              <span className="cmd-ability-pill is-passive">{t('staging.passivePill')}</span>
-              <h3>
-                {t(`cmd.${cmd.id}.passiveName` as TranslationKey)} — {t('cmdInfo.passiveTitle')}
-              </h3>
-            </div>
-            <p className="cmd-info-text">
-              {t(`cmdInfo.${cmd.id}.passiveDetail` as TranslationKey)}
-            </p>
-          </section>
+          {cosmeticOnly && (
+            <section className="cmd-info-section">
+              <div className="cmd-info-section-head">
+                <span className="cmd-ability-pill">{t('commander.cosmeticOnlyHint')}</span>
+              </div>
+              <p className="cmd-info-text">{t('cmdInfo.cosmeticOnlyDesc')}</p>
+            </section>
+          )}
 
-          {/* Active Ability */}
-          <section className="cmd-info-section">
-            <div className="cmd-info-section-head">
-              <span
-                className="cmd-ability-pill is-active-ab"
-                style={{ borderColor: cmd.accentColor, color: cmd.accentColor }}
-              >
-                {t('staging.activePill')}
-              </span>
-              <h3>
-                {t(`cmd.${cmd.id}.abilityName` as TranslationKey)} — {t('cmdInfo.activeTitle')}
-              </h3>
-            </div>
-            <p className="cmd-info-text">
-              {t(`cmdInfo.${cmd.id}.activeDetail` as TranslationKey)}
-            </p>
-
-            <div className="cmd-info-steps-box">
-              <div className="cmd-info-subhead">{t('cmdInfo.howToUseTitle')}</div>
-              <p className="cmd-info-text">
-                {t(`cmdInfo.${cmd.id}.steps` as TranslationKey)}
-              </p>
-            </div>
-          </section>
-
-          {/* Special Ship Shapes */}
-          <section className="cmd-info-section">
-            <div className="cmd-info-section-head">
-              <span
-                className="cmd-ability-pill"
-                style={{ borderColor: cmd.accentColor, color: cmd.accentColor }}
-              >
-                {t('staging.fleetPill')}
-              </span>
-              <h3>{t('cmdInfo.shapesTitle')}</h3>
-            </div>
-            <p className="cmd-info-text">
-              <strong>{t(`cmd.${cmd.id}.fleetSummary` as TranslationKey)}:</strong>{' '}
-              {t(`cmdInfo.${cmd.id}.shapesDetail` as TranslationKey)}
-            </p>
-          </section>
-
-          {/* Tactical Tips */}
-          <section className="cmd-info-section is-tips">
-            <div className="cmd-info-subhead">{t('cmdInfo.tipsTitle')}</div>
-            <div className="cmd-info-tips-list">
-              {tipsLines.map((tip, idx) => (
-                <p key={idx} className="cmd-info-text">
-                  {tip}
+          {abilitiesEnabled && (
+            <>
+              {/* Passive Ability */}
+              <section className="cmd-info-section">
+                <div className="cmd-info-section-head">
+                  <span className="cmd-ability-pill is-passive">{t('staging.passivePill')}</span>
+                  <h3>
+                    {t(`cmd.${cmd.id}.passiveName` as TranslationKey)} — {t('cmdInfo.passiveTitle')}
+                  </h3>
+                </div>
+                <p className="cmd-info-text">
+                  {t(`cmdInfo.${cmd.id}.passiveDetail` as TranslationKey)}
                 </p>
-              ))}
-            </div>
-          </section>
+              </section>
+
+              {/* Active Ability */}
+              <section className="cmd-info-section">
+                <div className="cmd-info-section-head">
+                  <span
+                    className="cmd-ability-pill is-active-ab"
+                    style={{ borderColor: cmd.accentColor, color: cmd.accentColor }}
+                  >
+                    {t('staging.activePill')}
+                  </span>
+                  <h3>
+                    {t(`cmd.${cmd.id}.abilityName` as TranslationKey)} — {t('cmdInfo.activeTitle')}
+                  </h3>
+                </div>
+                <p className="cmd-info-text">
+                  {t(`cmdInfo.${cmd.id}.activeDetail` as TranslationKey)}
+                </p>
+
+                <div className="cmd-info-steps-box">
+                  <div className="cmd-info-subhead">{t('cmdInfo.howToUseTitle')}</div>
+                  <p className="cmd-info-text">
+                    {t(`cmdInfo.${cmd.id}.steps` as TranslationKey)}
+                  </p>
+                </div>
+              </section>
+            </>
+          )}
+
+          {/* Special Ship Shapes with Visual Mini-Grid */}
+          {shapesEnabled && (
+            <section className="cmd-info-section">
+              <div className="cmd-info-section-head">
+                <span
+                  className="cmd-ability-pill"
+                  style={{ borderColor: cmd.accentColor, color: cmd.accentColor }}
+                >
+                  {t('staging.fleetPill')}
+                </span>
+                <h3>{t('cmdInfo.shapesTitle')}</h3>
+              </div>
+              <FleetShapePreview
+                commanderId={cmd.id}
+                accentColor={cmd.accentColor}
+                variant="detailed"
+              />
+              <p className="cmd-info-text" style={{ marginTop: 10 }}>
+                {t(`cmdInfo.${cmd.id}.shapesDetail` as TranslationKey)}
+              </p>
+            </section>
+          )}
+
+          {/* Tactical Tips (only relevant when abilities are active) */}
+          {abilitiesEnabled && (
+            <section className="cmd-info-section is-tips">
+              <div className="cmd-info-subhead">{t('cmdInfo.tipsTitle')}</div>
+              <div className="cmd-info-tips-list">
+                {tipsLines.map((tip, idx) => (
+                  <p key={idx} className="cmd-info-text">
+                    {tip}
+                  </p>
+                ))}
+              </div>
+            </section>
+          )}
         </div>
       </div>
     </div>

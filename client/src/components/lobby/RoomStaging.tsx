@@ -27,6 +27,7 @@ import { ARENA_THEME_LIST } from '../../themes/arenaThemes.js';
 import { CombatLog } from '../battle/CombatLog.js';
 import { BotBadge } from '../common/BotBadge.js';
 import { CommanderInfoModal } from '../common/CommanderInfoModal.js';
+import { FleetShapePreview } from '../common/FleetShapePreview.js';
 import { MarineTooltip, SettingLabelWithTooltip } from '../common/MarineTooltip.js';
 import { CommanderPortrait } from '../portraits/CommanderPortrait.js';
 
@@ -167,8 +168,10 @@ export function RoomStaging({
             </div>
             {room.modeConfig.allowCommanders && cmdMeta && (
               <div className="slot-commander" style={{ color: cmdMeta.accentColor }}>
-                {t(`cmd.${cmdMeta.id}.name` as TranslationKey)} ·{' '}
-                {t(`cmd.${cmdMeta.id}.abilityName` as TranslationKey)}
+                {t(`cmd.${cmdMeta.id}.name` as TranslationKey)}
+                {room.modeConfig.commanderAbilitiesEnabled && (
+                  <> · {t(`cmd.${cmdMeta.id}.abilityName` as TranslationKey)}</>
+                )}
               </div>
             )}
           </div>
@@ -841,71 +844,75 @@ export function RoomStaging({
         </section>
       </div>
 
-      {/* 5 COMMANDERS CATALOG */}
-      {room.modeConfig.allowCommanders && (
-        <section className="cic-panel">
-          <div className="panel-header">
-            <h2>{t('staging.commandersTitle')}</h2>
-            <span className="panel-tag">
-              {me
-                ? t('staging.activeCommander', { id: me.commander.commanderId.toUpperCase() })
-                : t('staging.spectatorTag')}
-            </span>
-          </div>
+      {/* 5 COMMANDERS CATALOG — dynamically adapts to active lobby settings */}
+      <section className="cic-panel">
+        <div className="panel-header">
+          <h2>{t('staging.commandersTitle')}</h2>
+          <span className="panel-tag">
+            {me
+              ? t('staging.activeCommander', { id: me.commander.commanderId.toUpperCase() })
+              : t('staging.spectatorTag')}
+          </span>
+        </div>
 
-          <div className="commander-grid">
-            {COMMANDER_CATALOG.map((cmd) => {
-              const isSelected = me?.commander.commanderId === cmd.id;
-              const cmdName = t(`cmd.${cmd.id}.name` as TranslationKey);
-              return (
-                <div
-                  key={cmd.id}
-                  role="button"
-                  tabIndex={me ? 0 : -1}
-                  aria-disabled={!me}
-                  aria-pressed={isSelected}
-                  className={`commander-card ${isSelected ? 'is-selected' : ''} ${!me ? 'is-disabled' : ''}`}
-                  style={{
-                    borderTopColor: cmd.accentColor,
-                    boxShadow: isSelected ? `0 0 0 1px ${cmd.accentColor}, 0 10px 26px rgba(0,0,0,0.4)` : undefined
-                  }}
-                  onClick={() => {
-                    if (me) {
-                      soundEngine.uiClick();
-                      onSelectCommander(cmd.id);
-                    }
-                  }}
-                  onKeyDown={(e) => {
-                    if (me && (e.key === 'Enter' || e.key === ' ')) {
-                      e.preventDefault();
-                      soundEngine.uiClick();
-                      onSelectCommander(cmd.id);
-                    }
+        <div className="commander-grid">
+          {COMMANDER_CATALOG.map((cmd) => {
+            const isSelected = me?.commander.commanderId === cmd.id;
+            const cmdName = t(`cmd.${cmd.id}.name` as TranslationKey);
+            const abilitiesEnabled = room.modeConfig.commanderAbilitiesEnabled;
+            const shapesEnabled = room.modeConfig.commanderShapesEnabled;
+            const cosmeticOnly = !abilitiesEnabled && !shapesEnabled;
+
+            return (
+              <div
+                key={cmd.id}
+                role="button"
+                tabIndex={me ? 0 : -1}
+                aria-disabled={!me}
+                aria-pressed={isSelected}
+                className={`commander-card ${isSelected ? 'is-selected' : ''} ${!me ? 'is-disabled' : ''} ${cosmeticOnly ? 'is-cosmetic' : ''}`}
+                style={{
+                  borderTopColor: cmd.accentColor,
+                  boxShadow: isSelected ? `0 0 0 1px ${cmd.accentColor}, 0 10px 26px rgba(0,0,0,0.4)` : undefined
+                }}
+                onClick={() => {
+                  if (me) {
+                    soundEngine.uiClick();
+                    onSelectCommander(cmd.id);
+                  }
+                }}
+                onKeyDown={(e) => {
+                  if (me && (e.key === 'Enter' || e.key === ' ')) {
+                    e.preventDefault();
+                    soundEngine.uiClick();
+                    onSelectCommander(cmd.id);
+                  }
+                }}
+              >
+                <button
+                  type="button"
+                  className="commander-info-btn"
+                  title={t('cmdInfo.buttonTitle')}
+                  aria-label={t('cmdInfo.buttonAria', { name: cmdName })}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    soundEngine.uiClick();
+                    setInfoCommanderId(cmd.id);
                   }}
                 >
-                  <button
-                    type="button"
-                    className="commander-info-btn"
-                    title={t('cmdInfo.buttonTitle')}
-                    aria-label={t('cmdInfo.buttonAria', { name: cmdName })}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      soundEngine.uiClick();
-                      setInfoCommanderId(cmd.id);
-                    }}
-                  >
-                    i
-                  </button>
-                  <div className="commander-card-top">
-                    <CommanderPortrait commanderId={cmd.id} size="md" active={isSelected} />
-                    <div className="commander-card-id">
-                      <span
-                        className="commander-codename"
-                        style={{ color: cmd.accentColor }}
-                      >
-                        {cmd.codename}
-                      </span>
-                      <strong className="commander-fullname">{cmdName}</strong>
+                  i
+                </button>
+                <div className="commander-card-top">
+                  <CommanderPortrait commanderId={cmd.id} size="md" active={isSelected} />
+                  <div className="commander-card-id">
+                    <span
+                      className="commander-codename"
+                      style={{ color: cmd.accentColor }}
+                    >
+                      {cmd.codename}
+                    </span>
+                    <strong className="commander-fullname">{cmdName}</strong>
+                    {abilitiesEnabled && (
                       <div className="commander-cost-row">
                         <span className="tag-inline" style={{ borderColor: cmd.accentColor, color: cmd.accentColor }}>
                           {t('staging.energyBadge', { cost: cmd.activeAbility.energyCost })}
@@ -914,49 +921,63 @@ export function RoomStaging({
                           {t('staging.cooldownBadge', { turns: cmd.activeAbility.cooldownTurns })}
                         </span>
                       </div>
-                    </div>
-                  </div>
-                  <div className="commander-abilities">
-                    {room.modeConfig.commanderShapesEnabled && (
-                      <p className="commander-line">
-                        <span
-                          className="cmd-ability-pill"
-                          style={{ borderColor: cmd.accentColor, color: cmd.accentColor }}
-                        >
-                          {t('staging.fleetPill')}
-                        </span>{' '}
-                        {t(`cmd.${cmd.id}.fleetSummary` as TranslationKey)}
-                      </p>
-                    )}
-                    {room.modeConfig.commanderAbilitiesEnabled && (
-                      <>
-                        <p className="commander-line">
-                          <span className="cmd-ability-pill is-passive">{t('staging.passivePill')}</span>{' '}
-                          <strong>{t(`cmd.${cmd.id}.passiveName` as TranslationKey)}:</strong>{' '}
-                          {t(`cmd.${cmd.id}.passiveDesc` as TranslationKey)}
-                        </p>
-                        <p className="commander-line">
-                          <span
-                            className="cmd-ability-pill is-active-ab"
-                            style={{ borderColor: cmd.accentColor, color: cmd.accentColor }}
-                          >
-                            {t('staging.activePill')}
-                          </span>{' '}
-                          <strong>{t(`cmd.${cmd.id}.abilityName` as TranslationKey)}:</strong>{' '}
-                          {t(`cmd.${cmd.id}.abilityDesc` as TranslationKey)}
-                        </p>
-                      </>
                     )}
                   </div>
                 </div>
-              );
-            })}
-          </div>
-        </section>
-      )}
+
+                {abilitiesEnabled && (
+                  <div className="commander-abilities">
+                    <p className="commander-line">
+                      <span className="cmd-ability-pill is-passive">{t('staging.passivePill')}</span>{' '}
+                      <strong>{t(`cmd.${cmd.id}.passiveName` as TranslationKey)}:</strong>{' '}
+                      {t(`cmd.${cmd.id}.passiveDesc` as TranslationKey)}
+                    </p>
+                    <p className="commander-line">
+                      <span
+                        className="cmd-ability-pill is-active-ab"
+                        style={{ borderColor: cmd.accentColor, color: cmd.accentColor }}
+                      >
+                        {t('staging.activePill')}
+                      </span>{' '}
+                      <strong>{t(`cmd.${cmd.id}.abilityName` as TranslationKey)}:</strong>{' '}
+                      {t(`cmd.${cmd.id}.abilityDesc` as TranslationKey)}
+                    </p>
+                  </div>
+                )}
+
+                {shapesEnabled && (
+                  <div className={`commander-shapes-block ${abilitiesEnabled ? 'has-divider' : ''}`}>
+                    <div className="commander-shapes-head">
+                      <span
+                        className="cmd-ability-pill"
+                        style={{ borderColor: cmd.accentColor, color: cmd.accentColor }}
+                      >
+                        {t('fleetPreview.sectionLabel')}
+                      </span>
+                    </div>
+                    <FleetShapePreview
+                      commanderId={cmd.id}
+                      accentColor={cmd.accentColor}
+                      variant="compact"
+                    />
+                  </div>
+                )}
+
+                {cosmeticOnly && (
+                  <div className="commander-cosmetic-note">
+                    {t('commander.cosmeticOnlyHint')}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </section>
 
       <CommanderInfoModal
         commanderId={infoCommanderId}
+        abilitiesEnabled={room.modeConfig.commanderAbilitiesEnabled}
+        shapesEnabled={room.modeConfig.commanderShapesEnabled}
         onClose={() => setInfoCommanderId(null)}
       />
 
