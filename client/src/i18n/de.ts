@@ -1,8 +1,8 @@
 export const de = {
   // App / Header / Shell
-  'app.pageTitle': 'SCHIFFE VERSENKEN — Taktisches Seegefecht 3D',
+  'app.pageTitle': 'SCHIFFE VERSENKEN 3D — Taktische Seegefechte',
   'app.brandTitle': 'Schiffe Versenken',
-  'app.brandSub': 'Seegefecht',
+  'app.brandSub': 'Taktische Seegefechte',
   'header.arenaTitle': 'See-Arena: {label}',
   'header.arenaSelectAria': 'See-Arena auswählen',
   'header.audioTooltip': 'Audio-Steuerung (Gefecht & Meer getrennt)',
@@ -717,7 +717,7 @@ export const de = {
 
   // Epic Home Screen & Streamlined Lobby
   'home.kicker': 'MARINE-KOMMANDOBRÜCKE · ECHTZEIT-SEEGEFECHT',
-  'home.titleMain': 'TACTICAL NAVAL WARFARE',
+  'home.titleMain': 'SCHIFFE VERSENKEN',
   'home.subtitle': 'Kommandiere deine 3D-Flotte im 1v1, 2v2-Flankenangriff oder Battle Royale — alle Regeln stellst du direkt in deiner Lobby ein.',
   'home.createLobbyBtn': 'LOBBY ERSTELLEN',
   'home.createLobbySub': '1 Klick · Regeln, Modus & Bots live in der Lobby wählen',
