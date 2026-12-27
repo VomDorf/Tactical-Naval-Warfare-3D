@@ -1,6 +1,7 @@
 import type {
   AbilityCastPayload,
   BattleRealtimeEvent,
+  CommanderAbilityMetadata,
   CommanderMetadata,
   Coord,
   CrossSalvoImpactDto,
@@ -43,8 +44,13 @@ export interface AbilityExecutionResult {
   intelZone?: IntelZoneDto;
   salvoImpacts?: CrossSalvoImpactDto[];
   repairedCoord?: Coord;
+  repairedCoords?: Coord[];
+  armoredCoords?: Coord[];
   relocatedShipTemplateId?: string;
+  decoyPlaced?: boolean;
   minePlaced?: boolean;
+  minesPlacedCount?: number;
+  enemyEnergyDrained?: number;
   extraEvents?: BattleRealtimeEvent[];
 }
 
@@ -57,6 +63,7 @@ export interface ServerCommanderDefinition extends CommanderMetadata {
   };
   executeActiveAbility: (
     ctx: CommanderHookContext,
-    input: AbilityCastPayload
+    input: AbilityCastPayload,
+    abilityMeta: CommanderAbilityMetadata
   ) => AbilityExecutionResult;
 }

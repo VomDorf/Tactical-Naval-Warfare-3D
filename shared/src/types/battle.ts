@@ -1,6 +1,7 @@
 import type { Coord, I18nParams, Orientation, SunkShipDto } from './common.js';
 import type {
   AbilityId,
+  AbilityTier,
   IntelZoneDto,
   StormState,
   SupplyCrateDto,
@@ -55,6 +56,7 @@ export interface CrossSalvoImpactDto {
 export interface AbilityOutcomeDto {
   casterId: string;
   abilityId: AbilityId;
+  tier?: AbilityTier;
   abilityName: string;
   targetPlayerId?: string;
   coord?: Coord;
@@ -63,17 +65,25 @@ export interface AbilityOutcomeDto {
   summary: string;
   summaryKey?: string;
   summaryParams?: I18nParams;
-  /** Valkyrie 3x3 sonar sweep intel (Fog-of-War safe; null count if jammed by Aegis). */
+  /** Valkyrie sonar sweep intel (Fog-of-War safe; null count if jammed by Aegis). */
   intelZone?: IntelZoneDto;
-  /** Kraken 5-cell cross salvo impact list. */
+  /** Multi-cell salvo/barrage/precision strike impact list. */
   salvoImpacts?: CrossSalvoImpactDto[];
   /** Ironclad emergency repair target info. */
   repairedCoord?: Coord;
+  repairedCoords?: Coord[];
   repairedShipName?: string;
+  /** Ironclad reactive armor plate coordinates applied. */
+  armoredCoords?: Coord[];
   /** Mirage ship relocation info (visible to caster/allies). */
   relocatedShipTemplateId?: string;
+  /** Mirage decoy buoy deployed in battle. */
+  decoyPlaced?: boolean;
   /** Aegis hidden mine placement confirmation. */
   minePlaced?: boolean;
+  minesPlacedCount?: number;
+  /** Aegis EMP energy drained from enemy(ies). */
+  enemyEnergyDrained?: number;
   matchFinished?: boolean;
   winnerId?: string | null;
   winnerTeamId?: TeamId | null;

@@ -33,20 +33,43 @@ export interface Team2v2StateDto {
   flankingPlayerIds: string[];
 }
 
+export type AbilityTier = 1 | 2 | 3;
+
 export type AbilityId =
+  // Ironclad (Tiers 1, 2, 3)
+  | 'armor_plate'
   | 'emergency_repair'
+  | 'fortress_overdrive'
+  // Valkyrie (Tiers 1, 2, 3)
+  | 'recon_ping'
   | 'sonar_sweep'
+  | 'orbital_recon'
+  // Kraken (Tiers 1, 2, 3)
+  | 'double_shot'
   | 'cross_salvo'
+  | 'broadside_barrage'
+  // Mirage (Tiers 1, 2, 3)
+  | 'deploy_decoy'
   | 'evasive_maneuver'
-  | 'sea_mine';
+  | 'phantom_shift'
+  // Aegis (Tiers 1, 2, 3)
+  | 'ecm_scramble'
+  | 'sea_mine'
+  | 'minefield_cluster';
 
 export type AbilityTargetPattern =
   | 'single'
+  | 'line_2'
   | 'area_2x2'
   | 'area_3x3'
+  | 'area_3x3_strike'
+  | 'area_5x5'
   | 'cross_5'
+  | 'cross_mine_cluster'
+  | 'own_intact_ship_cell'
   | 'own_damaged_cell'
   | 'relocate_ship'
+  | 'relocate_ship_far'
   | 'own_empty_cell'
   | 'row'
   | 'col'
@@ -99,6 +122,8 @@ export interface DecoyBuoyDto {
 export interface SeaMineDto {
   id: string;
   ownerId: string | null;
+  /** Explicit player ID of who placed this mine via an ability (null for neutral map mines). */
+  placedByPlayerId?: string | null;
   coord: Coord;
   triggered: boolean;
   energyDrain: number;
@@ -147,6 +172,7 @@ export interface GameModeConfig {
 
 export interface CommanderAbilityMetadata {
   id: AbilityId;
+  tier: AbilityTier;
   name: string;
   description: string;
   energyCost: number;
@@ -169,6 +195,13 @@ export interface CommanderMetadata {
   hitEnergyMultiplier: number;
   passiveName: string;
   passiveDescription: string;
+  /** All 3 tactical ability tiers ordered [Tier 1 (Low), Tier 2 (Medium), Tier 3 (Ultimate)]. */
+  abilities: readonly [
+    CommanderAbilityMetadata,
+    CommanderAbilityMetadata,
+    CommanderAbilityMetadata
+  ];
+  /** Default / Tier-2 signature ability alias for backward compatibility. */
   activeAbility: CommanderAbilityMetadata;
   /** Short description of the commander's characteristic 2D ship fleet. */
   fleetSummary: string;

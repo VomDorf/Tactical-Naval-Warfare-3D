@@ -1,13 +1,19 @@
 import {
   COMMANDER_BY_ID,
+  MIRAGE_MAX_ACTIVE_DECOYS,
   SHARED_ARENA_BOARD_ID,
+  VALKYRIE_ORBITAL_RADIUS,
+  canPlaceDecoyBuoy,
   canPlaceSeaMine,
   coordKey,
+  get2x2Cells,
   getAreaCells,
   getCrossCells,
+  getLine2Cells,
   isCellStateRetargetable,
   isWithinBounds,
   type AbilityCastPayload,
+  type CommanderAbilityMetadata,
   type Coord,
   type SanitizedBoardDto,
   type SanitizedRoomState
@@ -16,7 +22,8 @@ import {
 /**
  * Fair, non-cheating Hunt & Target AI operating strictly on sanitized board knowledge!
  * Supports classic 1v1, team 2v2 (never shoots allies), Battle Royale shared arena
- * (never shoots own ships, targets supply crates & enemy fleets), and all 5 commanders.
+ * (never shoots own ships, targets supply crates & enemy fleets), and all 5 commanders
+ * across their full 3-tier ability kits (Low / Medium / Ultimate).
  */
 export class HuntAndTargetBot {
   public static chooseAbilityAction(
@@ -32,33 +39,113 @@ export class HuntAndTargetBot {
       return null;
     }
     const meta = COMMANDER_BY_ID[me.commander.commanderId];
-    if (
-      !meta ||
-      me.commander.usedThisTurn ||
-      me.commander.cooldownRemaining > 0 ||
-      me.commander.energy < meta.activeAbility.energyCost
-    ) {
+    if (!meta || me.commander.usedThisTurn || me.commander.cooldownRemaining > 0) {
       return null;
+    }
+
+    const [tier1, tier2, tier3] = meta.abilities;
+    const energy = me.commander.energy;
+    if (energy < tier1.energyCost) {
+      return null;
+    }
+
+    // Strategic saving heuristic: if the bot is getting close to its Ultimate (Tier 3)
+    // and can't afford Tier 3 yet, sometimes hold energy instead of burning Tier 1/2.
+    const canAffordT3 = energy >= tier3.energyCost;
+    const canAffordT2 = energy >= tier2.energyCost;
+    if (!canAffordT3 && energy >= tier3.energyCost - 30 && rng() < 0.42) {
+      return null;
+    }
+
+    // Order candidate tiers from strongest affordable to cheapest, with tactical variety
+    const candidateTiers: CommanderAbilityMetadata[] = [];
+    if (canAffordT3) candidateTiers.push(tier3);
+    if (canAffordT2) candidateTiers.push(tier2);
+    // Use Tier 1 opportunistically if Tier 2/3 aren't affordable (or ~30% early-game tempo)
+    if (!canAffordT2 || rng() < 0.3) {
+      candidateTiers.push(tier1);
     }
 
     const ownBoard = sanitizedState.modeConfig.sharedBoard
       ? sanitizedState.boards[SHARED_ARENA_BOARD_ID]
       : sanitizedState.boards[botId];
 
-    // 1. Ironclad: Emergency Repair a damaged own ship segment
-    if (me.commander.commanderId === 'ironclad') {
+    for (const ability of candidateTiers) {
+      const payload = HuntAndTargetBot.buildPayloadForAbility(
+        sanitizedState,
+        botId,
+        ownBoard,
+        ability,
+        rng
+      );
+      if (payload) {
+        return payload;
+      }
+    }
+
+    return null;
+  }
+
+  private static buildPayloadForAbility(
+    sanitizedState: SanitizedRoomState,
+    botId: string,
+    ownBoard: SanitizedBoardDto | undefined,
+    ability: CommanderAbilityMetadata,
+    rng: () => number
+  ): AbilityCastPayload | null {
+    // 1. Ironclad (Tier 1: armor_plate, Tier 2: emergency_repair, Tier 3: fortress_overdrive)
+    if (ability.id === 'fortress_overdrive') {
+      if (!ownBoard) return null;
+      const myShips = ownBoard.ownShips.filter((s) => !s.ownerId || s.ownerId === botId);
+      const damagedCount = myShips.reduce(
+        (sum, s) => sum + (s.isSunk ? 0 : s.hits.length),
+        0
+      );
+      if (damagedCount >= 2 || (damagedCount >= 1 && rng() < 0.6)) {
+        return { tier: 3, abilityId: 'fortress_overdrive' };
+      }
+      return null;
+    }
+
+    if (ability.id === 'emergency_repair') {
       if (!ownBoard) return null;
       for (const ship of ownBoard.ownShips) {
         if (ship.ownerId && ship.ownerId !== botId) continue;
         if (!ship.isSunk && ship.hits.length > 0) {
-          return { coord: { ...ship.hits[0]! } };
+          return { tier: 2, abilityId: 'emergency_repair', coord: { ...ship.hits[0]! } };
         }
       }
       return null;
     }
 
-    // 2. Aegis: Place hidden sea mine on an untargeted empty water cell on own board
-    if (me.commander.commanderId === 'aegis') {
+    if (ability.id === 'armor_plate') {
+      if (!ownBoard) return null;
+      const shieldedKeys = new Set((ownBoard.ownArmorShields ?? []).map(coordKey));
+      const intactCells: Coord[] = [];
+      for (const ship of ownBoard.ownShips) {
+        if ((ship.ownerId && ship.ownerId !== botId) || ship.isSunk) continue;
+        const hitSet = new Set(ship.hits.map(coordKey));
+        for (const c of ship.cells) {
+          const k = coordKey(c);
+          if (!hitSet.has(k) && !shieldedKeys.has(k)) {
+            intactCells.push(c);
+          }
+        }
+      }
+      if (intactCells.length === 0) return null;
+      return {
+        tier: 1,
+        abilityId: 'armor_plate',
+        coord: { ...intactCells[Math.floor(rng() * intactCells.length)]! }
+      };
+    }
+
+    // 2. Aegis (Tier 1: ecm_scramble, Tier 2: sea_mine, Tier 3: minefield_cluster)
+    if (ability.id === 'ecm_scramble') {
+      return { tier: 1, abilityId: 'ecm_scramble' };
+    }
+
+    if (ability.id === 'sea_mine' || ability.id === 'minefield_cluster') {
       if (!ownBoard) return null;
       const existingMines = ownBoard.ownMines.filter((m) => !m.triggered).map((m) => m.coord);
       const revealed = ownBoard.revealedCells.map((r) => r.coord);
@@ -81,11 +168,55 @@ export class HuntAndTargetBot {
         }
       }
       if (candidates.length === 0) return null;
-      return { coord: candidates[Math.floor(rng() * candidates.length)]! };
+      return {
+        tier: ability.tier,
+        abilityId: ability.id,
+        coord: { ...candidates[Math.floor(rng() * candidates.length)]! }
+      };
     }
 
-    // 3. Valkyrie (3x3 Sonar Sweep) & Kraken (5-cell Cross Salvo)
-    if (me.commander.commanderId === 'valkyrie' || me.commander.commanderId === 'kraken') {
+    // 3. Mirage (Tier 1: deploy_decoy; keep ship relocation conservative for bots)
+    if (ability.id === 'deploy_decoy') {
+      if (!ownBoard) return null;
+      const activeDecoys = ownBoard.ownDecoys.filter((d) => d.ownerId === botId && !d.triggered);
+      if (activeDecoys.length >= MIRAGE_MAX_ACTIVE_DECOYS) return null;
+      const revealedSet = new Set(ownBoard.revealedCells.map((r) => coordKey(r.coord)));
+      const blockedCoords = [
+        ...ownBoard.ownMines.filter((m) => !m.triggered).map((m) => m.coord),
+        ...(ownBoard.terrain.supplyCrates ?? []).filter((c) => !c.collected).map((c) => c.coord),
+        ...ownBoard.ownDecoys.filter((d) => !d.triggered).map((d) => d.coord)
+      ];
+      const candidates: Coord[] = [];
+      for (let y = 0; y < ownBoard.height; y += 1) {
+        for (let x = 0; x < ownBoard.width; x += 1) {
+          const c = { x, y };
+          if (revealedSet.has(coordKey(c))) continue;
+          if (
+            canPlaceDecoyBuoy(c, ownBoard.ownShips, ownBoard.terrain, sanitizedState.modeConfig, {
+              blockedCoords
+            }).valid
+          ) {
+            candidates.push(c);
+          }
+        }
+      }
+      if (candidates.length === 0) return null;
+      return {
+        tier: 1,
+        abilityId: 'deploy_decoy',
+        coord: { ...candidates[Math.floor(rng() * candidates.length)]! }
+      };
+    }
+
+    // 4. Valkyrie (recon_ping / sonar_sweep / orbital_recon) & Kraken (double_shot / cross_salvo / broadside_barrage)
+    if (
+      ability.id === 'recon_ping' ||
+      ability.id === 'sonar_sweep' ||
+      ability.id === 'orbital_recon' ||
+      ability.id === 'double_shot' ||
+      ability.id === 'cross_salvo' ||
+      ability.id === 'broadside_barrage'
+    ) {
       const targetBoard = HuntAndTargetBot.pickTargetBoard(sanitizedState, botId, rng);
       if (!targetBoard) return null;
 
@@ -96,18 +227,37 @@ export class HuntAndTargetBot {
       );
       const ownShipKeys = HuntAndTargetBot.getOwnAndAllyShipKeys(sanitizedState, botId, targetBoard);
       const islandKeys = new Set(targetBoard.terrain.islands.map(coordKey));
+      const isOffensive =
+        ability.id === 'double_shot' ||
+        ability.id === 'cross_salvo' ||
+        ability.id === 'broadside_barrage';
+      const lineOrientation = rng() < 0.5 ? 0 : 90;
 
       const candidates: Array<{ coord: Coord; score: number }> = [];
       for (let y = 0; y < targetBoard.height; y += 1) {
         for (let x = 0; x < targetBoard.width; x += 1) {
           const center = { x, y };
-          if (me.commander.commanderId === 'kraken' && islandKeys.has(coordKey(center))) {
+          if (isOffensive && islandKeys.has(coordKey(center))) {
             continue;
           }
-          const cells =
-            me.commander.commanderId === 'valkyrie'
-              ? getAreaCells(center, 1, targetBoard.width, targetBoard.height)
-              : getCrossCells(center, targetBoard.width, targetBoard.height);
+
+          let cells: Coord[];
+          if (ability.id === 'recon_ping') {
+            cells = get2x2Cells(center, targetBoard.width, targetBoard.height);
+          } else if (ability.id === 'sonar_sweep' || ability.id === 'broadside_barrage') {
+            cells = getAreaCells(center, 1, targetBoard.width, targetBoard.height);
+          } else if (ability.id === 'orbital_recon') {
+            cells = getAreaCells(
+              center,
+              VALKYRIE_ORBITAL_RADIUS,
+              targetBoard.width,
+              targetBoard.height
+            );
+          } else if (ability.id === 'double_shot') {
+            cells = getLine2Cells(center, lineOrientation, targetBoard.width, targetBoard.height);
+          } else {
+            cells = getCrossCells(center, targetBoard.width, targetBoard.height);
+          }
 
           let score = 0;
           for (const cell of cells) {
@@ -116,7 +266,16 @@ export class HuntAndTargetBot {
               score += 1;
             }
           }
-          const minRequired = me.commander.commanderId === 'valkyrie' ? 5 : 3;
+
+          const minRequired =
+            ability.id === 'double_shot'
+              ? 2
+              : ability.id === 'recon_ping' || ability.id === 'cross_salvo'
+                ? 3
+                : ability.id === 'orbital_recon'
+                  ? 10
+                  : 5;
+
           if (score >= minRequired) {
             candidates.push({ coord: center, score });
           }
@@ -130,12 +289,14 @@ export class HuntAndTargetBot {
       const picked = top[Math.floor(rng() * top.length)]!;
 
       return {
+        tier: ability.tier,
+        abilityId: ability.id,
         targetPlayerId: targetBoard.ownerId,
-        coord: picked.coord
+        coord: picked.coord,
+        ...(ability.id === 'double_shot' ? { orientation: lineOrientation } : {})
       };
     }
 
-    // 4. Mirage: Keep ship relocation conservative (only when untouched) — skip for bots unless desired
     return null;
   }
 
@@ -353,7 +514,6 @@ export class HuntAndTargetBot {
 
     if (enemyBoards.length === 0) return null;
 
-    // Prefer an enemy board that already has active unsunk hits
     const withActiveHits = enemyBoards.filter((b) =>
       b.revealedCells.some(
         (c) => c.state === 'hit' || c.state === 'shielded' || c.state === 'repaired'

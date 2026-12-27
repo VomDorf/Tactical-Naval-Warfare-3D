@@ -915,10 +915,10 @@ export function RoomStaging({
                     {abilitiesEnabled && (
                       <div className="commander-cost-row">
                         <span className="tag-inline" style={{ borderColor: cmd.accentColor, color: cmd.accentColor }}>
-                          {t('staging.energyBadge', { cost: cmd.activeAbility.energyCost })}
+                          {cmd.abilities.map((a) => a.energyCost).join(' / ')} E
                         </span>
                         <span className="tag-inline">
-                          {t('staging.cooldownBadge', { turns: cmd.activeAbility.cooldownTurns })}
+                          {t('staging.threeTiersTag')}
                         </span>
                       </div>
                     )}
@@ -932,16 +932,26 @@ export function RoomStaging({
                       <strong>{t(`cmd.${cmd.id}.passiveName` as TranslationKey)}:</strong>{' '}
                       {t(`cmd.${cmd.id}.passiveDesc` as TranslationKey)}
                     </p>
-                    <p className="commander-line">
-                      <span
-                        className="cmd-ability-pill is-active-ab"
-                        style={{ borderColor: cmd.accentColor, color: cmd.accentColor }}
-                      >
-                        {t('staging.activePill')}
-                      </span>{' '}
-                      <strong>{t(`cmd.${cmd.id}.abilityName` as TranslationKey)}:</strong>{' '}
-                      {t(`cmd.${cmd.id}.abilityDesc` as TranslationKey)}
-                    </p>
+                    <div className="commander-tier-list">
+                      {cmd.abilities.map((ab) => (
+                        <div key={ab.id} className={`commander-tier-row is-t${ab.tier}`}>
+                          <span
+                            className="commander-tier-badge"
+                            style={
+                              ab.tier === 3
+                                ? { borderColor: cmd.accentColor, color: cmd.accentColor }
+                                : undefined
+                            }
+                          >
+                            {ab.tier === 1 ? 'I' : ab.tier === 2 ? 'II' : 'III'}
+                          </span>
+                          <span className="commander-tier-name">
+                            {t(`ab.${ab.id}.name` as TranslationKey)}
+                          </span>
+                          <span className="commander-tier-cost">{ab.energyCost} E</span>
+                        </div>
+                      ))}
+                    </div>
                   </div>
                 )}
 

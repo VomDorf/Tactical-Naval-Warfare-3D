@@ -68,14 +68,13 @@ export function CommanderInfoModal({
                     className="tag-inline"
                     style={{ borderColor: cmd.accentColor, color: cmd.accentColor }}
                   >
-                    {t('cmdInfo.costLabel')}: {cmd.activeAbility.energyCost}
-                  </span>
-                  <span className="tag-inline">
-                    {t('cmdInfo.cooldownLabel')}:{' '}
-                    {t('cmdInfo.cooldownTurns', { turns: cmd.activeAbility.cooldownTurns })}
+                    {t('cmdInfo.costLabel')}: {cmd.abilities.map((a) => a.energyCost).join(' / ')}
                   </span>
                   <span className="tag-inline">
                     {t('cmdInfo.startEnergyLabel')}: {cmd.startingEnergy}
+                  </span>
+                  <span className="tag-inline">
+                    {t('cmdInfo.maxEnergyLabel')}: {cmd.maxEnergy}
                   </span>
                 </div>
               )}
@@ -120,7 +119,7 @@ export function CommanderInfoModal({
                 </p>
               </section>
 
-              {/* Active Ability */}
+              {/* 3-Tier Active Abilities */}
               <section className="cmd-info-section">
                 <div className="cmd-info-section-head">
                   <span
@@ -129,19 +128,49 @@ export function CommanderInfoModal({
                   >
                     {t('staging.activePill')}
                   </span>
-                  <h3>
-                    {t(`cmd.${cmd.id}.abilityName` as TranslationKey)} — {t('cmdInfo.activeTitle')}
-                  </h3>
+                  <h3>{t('cmdInfo.tiersTitle')}</h3>
                 </div>
-                <p className="cmd-info-text">
-                  {t(`cmdInfo.${cmd.id}.activeDetail` as TranslationKey)}
-                </p>
 
-                <div className="cmd-info-steps-box">
-                  <div className="cmd-info-subhead">{t('cmdInfo.howToUseTitle')}</div>
-                  <p className="cmd-info-text">
-                    {t(`cmdInfo.${cmd.id}.steps` as TranslationKey)}
-                  </p>
+                <div className="cmd-info-tier-grid">
+                  {cmd.abilities.map((ab) => {
+                    const roman = ab.tier === 1 ? 'I' : ab.tier === 2 ? 'II' : 'III';
+                    return (
+                      <div
+                        key={ab.id}
+                        className={`cmd-info-tier-card is-t${ab.tier}`}
+                        style={ab.tier === 3 ? { borderColor: cmd.accentColor } : undefined}
+                      >
+                        <div className="cmd-info-tier-head">
+                          <div className="cmd-info-tier-title">
+                            <span className={`cmd-info-tier-roman is-t${ab.tier}`}>{roman}</span>
+                            <div>
+                              <span className="cmd-info-tier-sublabel">
+                                {t(`tier.${ab.tier}.label` as TranslationKey)}
+                              </span>
+                              <h4>{t(`ab.${ab.id}.name` as TranslationKey)}</h4>
+                            </div>
+                          </div>
+                          <div className="cmd-info-tier-pills">
+                            <span
+                              className="tag-inline"
+                              style={{ borderColor: cmd.accentColor, color: cmd.accentColor }}
+                            >
+                              {t('staging.energyBadge', { cost: ab.energyCost })}
+                            </span>
+                            <span className="tag-inline">
+                              {t('staging.cooldownBadge', { turns: ab.cooldownTurns })}
+                            </span>
+                          </div>
+                        </div>
+                        <p className="cmd-info-text">
+                          {t(`ab.${ab.id}.desc` as TranslationKey)}
+                        </p>
+                        <p className="cmd-info-tier-usage">
+                          {t(`ab.${ab.id}.usage` as TranslationKey)}
+                        </p>
+                      </div>
+                    );
+                  })}
                 </div>
               </section>
             </>

@@ -248,6 +248,7 @@ export function generateNeutralMines(
     mines.push({
       id: `mine-neutral-${Date.now()}-${i}-${Math.floor(rng() * 10000)}`,
       ownerId: null,
+      placedByPlayerId: null,
       coord,
       triggered: false,
       energyDrain: AEGIS_MINE_ENERGY_DRAIN

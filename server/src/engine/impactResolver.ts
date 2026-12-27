@@ -347,17 +347,30 @@ export function resolveCellImpact(
     };
   }
 
-  // 4a. Ironclad Flagship Passive: 1st hit on flagship is absorbed by armor shield!
+  // 4a. Ironclad Reactive Armor Plate (Tier 1/3) OR Flagship Passive Shield absorbs the hit!
   const shipOwner = state.players.get(hitShip.ownerId);
-  if (
-    state.modeConfig.commanderAbilitiesEnabled &&
-    shipOwner &&
-    shipOwner.commander.commanderId === 'ironclad' &&
-    shipOwner.commander.flagshipShieldActive &&
-    hitShip.isFlagship
-  ) {
-    shipOwner.commander.flagshipShieldActive = false;
-    // Mark as 'shielded' (cell remains intact & re-targetable so enemy can damage flagship next!)
+  const reactiveShield = targetBoard.armorShields.find(
+    (s) =>
+      !s.consumed &&
+      s.ownerId === hitShip.ownerId &&
+      s.coord.x === coord.x &&
+      s.coord.y === coord.y
+  );
+  const flagshipShieldTriggered = Boolean(
+    !reactiveShield &&
+      state.modeConfig.commanderAbilitiesEnabled &&
+      shipOwner &&
+      shipOwner.commander.commanderId === 'ironclad' &&
+      shipOwner.commander.flagshipShieldActive &&
+      hitShip.isFlagship
+  );
+  if (reactiveShield || flagshipShieldTriggered) {
+    if (reactiveShield) {
+      reactiveShield.consumed = true;
+    } else if (shipOwner) {
+      shipOwner.commander.flagshipShieldActive = false;
+    }
+    // Mark as 'shielded' (cell remains intact & re-targetable so enemy can damage ship next!)
     targetBoard.incomingShots.set(key, {
       coord: { ...coord },
       state: 'shielded',
@@ -366,15 +379,16 @@ export function resolveCellImpact(
       revealedById: attacker.id
     });
 
+    const ownerName = shipOwner?.name ?? hitShip.ownerId;
     appendBattleLog(state, {
       kind: 'shot',
       actorId: attacker.id,
       targetId: hitShip.ownerId,
       coord: { ...coord },
       result: 'shield_absorbed',
-      message: `${shipOwner.name}s Flaggschiff-Panzerung absorbiert den Treffer bei ${formatCoord(coord)}!`,
+      message: `${ownerName}s Panzerung absorbiert den Treffer bei ${formatCoord(coord)}!`,
       i18nKey: 'log.shieldAbsorbed',
-      i18nParams: { owner: shipOwner.name, coord: formatCoord(coord) }
+      i18nParams: { owner: ownerName, coord: formatCoord(coord) }
     });
 
     events.push({

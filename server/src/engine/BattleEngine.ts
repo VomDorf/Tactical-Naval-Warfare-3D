@@ -7,6 +7,7 @@ import {
   coordKey,
   formatCoord,
   getFleetForPlayer,
+  resolveCommanderAbility,
   type AbilityCastPayload,
   type AbilityOutcomeDto,
   type BattleRealtimeEvent,
@@ -465,7 +466,17 @@ export class BattleEngine {
     }
 
     const def = getCommanderDefinition(caster.commander.commanderId);
-    const abilityMeta = def.activeAbility;
+    const abilityMeta = resolveCommanderAbility(caster.commander.commanderId, {
+      tier: input.tier,
+      abilityId: input.abilityId
+    });
+    if (!abilityMeta) {
+      return {
+        ok: false,
+        code: 'INVALID_ABILITY_TARGET',
+        message: 'Unbekannte oder ungültige Kommandanten-Fähigkeit.'
+      };
+    }
 
     if (caster.commander.energy < abilityMeta.energyCost) {
       return {
@@ -477,7 +488,7 @@ export class BattleEngine {
       };
     }
 
-    const exec = def.executeActiveAbility(makeHookContext(state, caster), input);
+    const exec = def.executeActiveAbility(makeHookContext(state, caster), input, abilityMeta);
     if (!exec.ok) {
       return {
         ok: false,
@@ -530,6 +541,7 @@ export class BattleEngine {
       data: {
         casterId: caster.id,
         abilityId: abilityMeta.id,
+        tier: abilityMeta.tier,
         abilityName: abilityMeta.name,
         ...(input.targetPlayerId ? { targetPlayerId: input.targetPlayerId } : {}),
         ...(input.coord ? { coord: { ...input.coord } } : {}),
@@ -541,10 +553,17 @@ export class BattleEngine {
         ...(exec.intelZone ? { intelZone: exec.intelZone } : {}),
         ...(exec.salvoImpacts ? { salvoImpacts: exec.salvoImpacts } : {}),
         ...(exec.repairedCoord ? { repairedCoord: exec.repairedCoord } : {}),
+        ...(exec.repairedCoords ? { repairedCoords: exec.repairedCoords } : {}),
+        ...(exec.armoredCoords ? { armoredCoords: exec.armoredCoords } : {}),
         ...(exec.relocatedShipTemplateId
           ? { relocatedShipTemplateId: exec.relocatedShipTemplateId }
           : {}),
+        ...(exec.decoyPlaced ? { decoyPlaced: true } : {}),
         ...(exec.minePlaced ? { minePlaced: true } : {}),
+        ...(exec.minesPlacedCount !== undefined ? { minesPlacedCount: exec.minesPlacedCount } : {}),
+        ...(exec.enemyEnergyDrained !== undefined
+          ? { enemyEnergyDrained: exec.enemyEnergyDrained }
+          : {}),
         matchFinished: Boolean(victory),
         winnerId: victory ? victory.winnerId : null,
         winnerTeamId: victory ? victory.winnerTeamId : null

@@ -1325,6 +1325,7 @@ export class GameRoom {
         ships: [],
         incomingShots: new Map(),
         decoys: [],
+        armorShields: [],
         mines: [],
         supplyCrates: [],
         deploymentZones
@@ -1381,6 +1382,7 @@ export class GameRoom {
           ships: [],
           incomingShots: new Map(),
           decoys: [],
+          armorShields: [],
           mines: [],
           supplyCrates: [],
           deploymentZones: new Map()
@@ -1998,6 +2000,7 @@ export class GameRoom {
         ships: [],
         incomingShots: new Map(),
         decoys: [],
+        armorShields: [],
         mines: [],
         supplyCrates: [],
         deploymentZones: new Map()

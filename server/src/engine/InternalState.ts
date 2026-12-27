@@ -46,6 +46,12 @@ export interface InternalShotRecord {
   wasRepaired?: boolean;
 }
 
+export interface InternalArmorShield {
+  ownerId: string;
+  coord: Coord;
+  consumed: boolean;
+}
+
 export interface InternalPlayerBoard {
   ownerId: string;
   width: number;
@@ -56,6 +62,8 @@ export interface InternalPlayerBoard {
   incomingShots: Map<string, InternalShotRecord>;
   /** Mirage decoy buoys placed on this board. */
   decoys: DecoyBuoyDto[];
+  /** Ironclad reactive armor plates placed on specific intact ship cells. */
+  armorShields: InternalArmorShield[];
   /** Hidden sea mines (Aegis active ability or neutral map mines). */
   mines: SeaMineDto[];
   /** Neutral supply crates on this board (Battle Royale / Custom). */

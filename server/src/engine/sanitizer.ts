@@ -89,7 +89,8 @@ function canViewMine(
     return false;
   }
   if (state.modeConfig.sharedBoard || state.modeConfig.modeId === 'battle_royale') {
-    return mine.ownerId !== null && mine.ownerId === viewerId;
+    const placerId = mine.placedByPlayerId ?? mine.ownerId;
+    return placerId !== null && placerId === viewerId;
   }
   return board.ownerId === viewerId;
 }
@@ -174,6 +175,21 @@ function sanitizeBoardForViewer(
     )
     .map((m) => ({ ...m, coord: { ...m.coord } }));
 
+  const ownArmorShields = board.armorShields
+    .filter(
+      (shield) =>
+        !shield.consumed &&
+        canViewOwnerSecrets(
+          state,
+          shield.ownerId,
+          viewerId,
+          viewerRole,
+          viewerTeamId,
+          revealAllBoards
+        )
+    )
+    .map((s) => ({ ...s.coord }));
+
   const ownDeploymentZone =
     state.phase === 'PLACEMENT' && viewerRole === 'player'
       ? board.deploymentZones.get(viewerId)
@@ -213,6 +229,7 @@ function sanitizeBoardForViewer(
     fleetStatus,
     ownDecoys,
     ownMines,
+    ...(ownArmorShields.length > 0 ? { ownArmorShields } : {}),
     ...(ownDeploymentZone ? { ownDeploymentZone: { ...ownDeploymentZone } } : {})
   };
 }

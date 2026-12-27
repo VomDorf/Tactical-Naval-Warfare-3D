@@ -185,6 +185,51 @@ export function getAreaCells(
 }
 
 /**
+ * Returns a clean in-bounds 2x2 square around `origin` (anchored top-left, shifted inward on far edges).
+ */
+export function get2x2Cells(origin: Coord, width: number, height: number): Coord[] {
+  const startX = Math.max(0, Math.min(width - 2, origin.x));
+  const startY = Math.max(0, Math.min(height - 2, origin.y));
+  const cells: Coord[] = [];
+  for (let dy = 0; dy <= 1; dy += 1) {
+    for (let dx = 0; dx <= 1; dx += 1) {
+      const c: Coord = { x: startX + dx, y: startY + dy };
+      if (isWithinBounds(c, width, height)) {
+        cells.push(c);
+      }
+    }
+  }
+  return cells;
+}
+
+/**
+ * Returns 2 adjacent in-bounds cells starting at `origin` along `orientation` (horizontal or vertical).
+ */
+export function getLine2Cells(
+  origin: Coord,
+  orientation: Orientation = 0,
+  width: number,
+  height: number
+): Coord[] {
+  const rot = normalizeRotation(orientation);
+  const isVertical = rot === 90 || rot === 270;
+  const cells: Coord[] = [];
+  if (isWithinBounds(origin, width, height)) {
+    cells.push({ x: origin.x, y: origin.y });
+  }
+  const second: Coord = isVertical
+    ? { x: origin.x, y: origin.y + 1 < height ? origin.y + 1 : origin.y - 1 }
+    : { x: origin.x + 1 < width ? origin.x + 1 : origin.x - 1, y: origin.y };
+  if (
+    isWithinBounds(second, width, height) &&
+    (second.x !== origin.x || second.y !== origin.y)
+  ) {
+    cells.push(second);
+  }
+  return cells;
+}
+
+/**
  * Returns all in-bounds coordinates for Kraken's 5-cell cross salvo (center + N/S/E/W).
  */
 export function getCrossCells(center: Coord, width: number, height: number): Coord[] {

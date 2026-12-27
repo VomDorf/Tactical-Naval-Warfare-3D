@@ -17,6 +17,8 @@ import type {
   MapPingKind
 } from '../types/comms.js';
 import type {
+  AbilityId,
+  AbilityTier,
   ArenaThemeId,
   BattleRoyaleDensity,
   CommanderId,
@@ -80,13 +82,17 @@ export interface PlacementLockPayload {
 }
 
 export interface AbilityCastPayload {
+  /** Which ability tier (1 | 2 | 3) to activate. Defaults to Tier 2 if both tier & abilityId are omitted. */
+  tier?: AbilityTier;
+  /** Optional explicit ability ID (resolved against the caster's commander kit). */
+  abilityId?: AbilityId;
   /** Target board/player ID (required for offensive/sonar abilities; 'arena' in shared-board mode). */
   targetPlayerId?: string;
-  /** Target coordinate (center for 3x3 sonar / 5-cell cross, cell for repair / mine, new origin for relocate). */
+  /** Target coordinate (center for sonar/salvos, cell for repair/mine/armor, new origin for relocate). */
   coord?: Coord;
-  /** Required for Mirage's evasive maneuver (ship relocation). */
+  /** Required for Mirage's evasive maneuver / phantom shift (ship relocation). */
   shipTemplateId?: string;
-  /** Optional new orientation for Mirage's evasive maneuver. */
+  /** Optional orientation (for Mirage's relocation or Kraken's 2-cell twin broadside). */
   orientation?: Orientation;
 }
 

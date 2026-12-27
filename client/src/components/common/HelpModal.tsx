@@ -155,25 +155,52 @@ export function HelpModal({
               </div>
 
               <div className="help-subbox">
+                <h3>{t('help.energy.tiersTitle')}</h3>
+                <ul className="help-bullet-list">
+                  <li>
+                    <strong>{t('tier.1.label')}:</strong> {t('help.energy.tier1Desc')}
+                  </li>
+                  <li>
+                    <strong>{t('tier.2.label')}:</strong> {t('help.energy.tier2Desc')}
+                  </li>
+                  <li>
+                    <strong>{t('tier.3.label')}:</strong> {t('help.energy.tier3Desc')}
+                  </li>
+                </ul>
+              </div>
+
+              <div className="help-subbox">
                 <h3>{t('help.energy.costsTitle')}</h3>
                 <div className="help-cmd-cost-list">
                   {COMMANDER_CATALOG.map((cmd) => (
-                    <div key={cmd.id} className="help-cmd-cost-row">
-                      <strong style={{ color: cmd.accentColor }}>
-                        {t(`cmd.${cmd.id}.name` as TranslationKey)}
-                      </strong>
-                      <span>{t(`cmd.${cmd.id}.abilityName` as TranslationKey)}</span>
-                      <span className="help-cmd-cost-pills">
-                        <span
-                          className="tag-inline"
-                          style={{ borderColor: cmd.accentColor, color: cmd.accentColor }}
-                        >
-                          {t('staging.energyBadge', { cost: cmd.activeAbility.energyCost })}
-                        </span>
+                    <div key={cmd.id} className="help-cmd-tier-block">
+                      <div className="help-cmd-tier-header">
+                        <strong style={{ color: cmd.accentColor }}>
+                          {t(`cmd.${cmd.id}.name` as TranslationKey)}
+                        </strong>
                         <span className="tag-inline">
-                          {t('staging.cooldownBadge', { turns: cmd.activeAbility.cooldownTurns })}
+                          {t('cmdInfo.startEnergyLabel')}: {cmd.startingEnergy} · Max {cmd.maxEnergy}
                         </span>
-                      </span>
+                      </div>
+                      <div className="help-cmd-tier-grid">
+                        {cmd.abilities.map((ab) => (
+                          <div key={ab.id} className={`help-cmd-tier-chip is-t${ab.tier}`}>
+                            <span className="help-cmd-tier-roman">
+                              {ab.tier === 1 ? 'I' : ab.tier === 2 ? 'II' : 'III'}
+                            </span>
+                            <span className="help-cmd-tier-name">
+                              {t(`ab.${ab.id}.name` as TranslationKey)}
+                            </span>
+                            <span
+                              className="tag-inline"
+                              style={{ borderColor: cmd.accentColor, color: cmd.accentColor }}
+                            >
+                              {ab.energyCost} E
+                            </span>
+                            <span className="tag-inline">CD {ab.cooldownTurns}R</span>
+                          </div>
+                        ))}
+                      </div>
                     </div>
                   ))}
                 </div>

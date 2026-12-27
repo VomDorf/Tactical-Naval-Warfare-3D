@@ -103,6 +103,8 @@ export interface SanitizedBoardDto {
   ownDecoys: DecoyBuoyDto[];
   /** Hidden sea mines visible only to owner/allies (or everyone once triggered / FINISHED). */
   ownMines: SeaMineDto[];
+  /** Active Ironclad reactive armor plates visible only to owner/allies (or on FINISHED). */
+  ownArmorShields?: Coord[];
   /**
    * Viewer's dedicated deployment sector during shared-board (Battle Royale) placement.
    * Never exposes other players' sectors to preserve Fog of War.

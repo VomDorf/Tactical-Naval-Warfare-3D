@@ -1,24 +1,33 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import {
   COMMANDER_BY_ID,
+  MIRAGE_MAX_RELOCATE_DISTANCE,
+  MIRAGE_PHANTOM_RELOCATE_DISTANCE,
   SHARED_ARENA_BOARD_ID,
+  VALKYRIE_ORBITAL_RADIUS,
   VALKYRIE_SONAR_RADIUS,
+  canPlaceDecoyBuoy,
   canPlaceSeaMine,
   canRelocateShip,
   checkCellTargetable,
   computeShipCells,
   coordKey,
   formatCoord,
+  get2x2Cells,
   getAreaCells,
   getCrossCells,
   getFleetForPlayer,
+  getLine2Cells,
   rotateOrientationClockwise,
   type AbilityCastPayload,
+  type AbilityId,
   type AbilityOutcomeDto,
+  type AbilityTier,
   type AckResponse,
   type BattleRealtimeEvent,
   type ChatMessageDto,
   type ChatScope,
+  type CommanderAbilityMetadata,
   type Coord,
   type MapPingDto,
   type MapPingKind,
@@ -42,6 +51,7 @@ import {
   type GhostCellOverlay
 } from '../board/BoardViewport.js';
 import { BotBadge } from '../common/BotBadge.js';
+import { MarineTooltip } from '../common/MarineTooltip.js';
 import { CommanderPortrait } from '../portraits/CommanderPortrait.js';
 import { CloudTransitionOverlay } from './CloudTransitionOverlay.js';
 import { CombatLog } from './CombatLog.js';
@@ -112,6 +122,30 @@ interface CloudTransitionState {
   subtitle: string;
 }
 
+const ABILITY_ICONS: Record<AbilityId, string> = {
+  armor_plate: '🛡',
+  emergency_repair: '🔧',
+  fortress_overdrive: '🏰',
+  recon_ping: '📡',
+  sonar_sweep: '◎',
+  orbital_recon: '🛰',
+  double_shot: '⚔',
+  cross_salvo: '✚',
+  broadside_barrage: '💥',
+  deploy_decoy: '◈',
+  evasive_maneuver: '↻',
+  phantom_shift: '✦',
+  ecm_scramble: '⚡',
+  sea_mine: '✸',
+  minefield_cluster: '❖'
+};
+
+const TIER_ROMAN: Record<AbilityTier, string> = {
+  1: 'I',
+  2: 'II',
+  3: 'III'
+};
+
 export function BattleView({
   room,
   serverClockOffsetMs,
@@ -129,7 +163,7 @@ export function BattleView({
   onEnemyGateChange
 }: BattleViewProps) {
   const { t, tShip } = useI18n();
-  const [abilityMode, setAbilityMode] = useState(false);
+  const [selectedAbilityTier, setSelectedAbilityTier] = useState<AbilityTier | null>(null);
   const [relocateShipId, setRelocateShipId] = useState<string | null>(null);
   const [relocateOrientation, setRelocateOrientation] = useState<Orientation>(0);
   const [hoverCoord, setHoverCoord] = useState<Coord | null>(null);
@@ -260,19 +294,30 @@ export function BattleView({
     room.players.find((p) => p.id === room.activeTurnPlayerId) ?? null;
 
   const commanderMeta = me ? COMMANDER_BY_ID[me.commander.commanderId] ?? null : null;
-  const activeAbility = commanderMeta?.activeAbility ?? null;
+  const commanderAbilities = commanderMeta?.abilities ?? null;
+  const selectedAbility: CommanderAbilityMetadata | null =
+    selectedAbilityTier && commanderAbilities
+      ? commanderAbilities[selectedAbilityTier - 1] ?? null
+      : null;
+  const abilityMode = selectedAbility !== null;
 
-  const canActivateAbility = Boolean(
-    room.modeConfig.commanderAbilitiesEnabled &&
-      isMyTurn &&
-      me &&
-      activeAbility &&
-      !me.commander.usedThisTurn &&
-      me.commander.cooldownRemaining === 0 &&
-      me.commander.energy >= activeAbility.energyCost
+  const isTierReady = useCallback(
+    (ab: CommanderAbilityMetadata): boolean =>
+      Boolean(
+        room.modeConfig.commanderAbilitiesEnabled &&
+          isMyTurn &&
+          me &&
+          !me.commander.usedThisTurn &&
+          me.commander.cooldownRemaining === 0 &&
+          me.commander.energy >= ab.energyCost
+      ),
+    [isMyTurn, me, room.modeConfig.commanderAbilitiesEnabled]
   );
 
-  const isSelfBoardAbility = Boolean(activeAbility && !activeAbility.requiresTargetBoard);
+  const canActivateSelectedAbility = Boolean(selectedAbility && isTierReady(selectedAbility));
+  const isSelfBoardAbility = Boolean(
+    selectedAbility && !selectedAbility.requiresTargetBoard && selectedAbility.targetPattern !== 'self'
+  );
 
   // Desired logical view (independent of hold queue & 2-phase sweep)
   const desiredAutoView: 'target' | 'own' = useMemo(() => {
@@ -377,7 +422,7 @@ export function BattleView({
     sweepingRef.current = false;
     setCloudTransition(null);
     setSweepCommand(null);
-    setAbilityMode(false);
+    setSelectedAbilityTier(null);
     setRelocateShipId(null);
 
     // Immediate reveal on forfeit or page reload directly into a finished room
@@ -749,10 +794,90 @@ export function BattleView({
   // Reset ability mode if turn ends
   useEffect(() => {
     if (!isMyTurn) {
-      setAbilityMode(false);
+      setSelectedAbilityTier(null);
       setRelocateShipId(null);
     }
   }, [isMyTurn]);
+
+  const handleSelectAbilityTier = useCallback(
+    async (ab: CommanderAbilityMetadata) => {
+      if (!isTierReady(ab) || firing || firingRef.current) return;
+      soundEngine.uiClick();
+
+      // Toggle off if already selected
+      if (selectedAbilityTier === ab.tier) {
+        setSelectedAbilityTier(null);
+        setRelocateShipId(null);
+        return;
+      }
+
+      // Self-instant abilities execute immediately on activation (no board click required)
+      if (ab.targetPattern === 'self') {
+        firingRef.current = true;
+        setFiring(true);
+        setSelectedAbilityTier(null);
+        setRelocateShipId(null);
+        try {
+          await onUseAbility({ tier: ab.tier, abilityId: ab.id });
+        } finally {
+          setFiring(false);
+          firingRef.current = false;
+        }
+        return;
+      }
+
+      setRelocateShipId(null);
+      setSelectedAbilityTier(ab.tier);
+      if (!ab.requiresTargetBoard && !isSharedBoard && me) {
+        setSelectedFriendlyId(me.id);
+        setManualPeek(null);
+      } else if (ab.requiresTargetBoard && !isSharedBoard) {
+        setManualPeek(null);
+      }
+    },
+    [firing, isSharedBoard, isTierReady, me, onUseAbility, selectedAbilityTier]
+  );
+
+  // Keyboard shortcuts: 1 / 2 / 3 select ability tier, Esc cancels targeting
+  useEffect(() => {
+    if (isFinished || isSpectator || !room.modeConfig.commanderAbilitiesEnabled || !commanderAbilities) {
+      return;
+    }
+    const onKeyDown = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+
+      if (e.key === 'Escape' && selectedAbilityTier !== null) {
+        e.preventDefault();
+        soundEngine.uiClick();
+        setSelectedAbilityTier(null);
+        setRelocateShipId(null);
+        return;
+      }
+
+      if (!isMyTurn || firing || firingRef.current) return;
+      if (e.key === '1' || e.key === '2' || e.key === '3') {
+        const idx = Number(e.key) - 1;
+        const ab = commanderAbilities[idx];
+        if (ab && isTierReady(ab)) {
+          e.preventDefault();
+          void handleSelectAbilityTier(ab);
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [
+    commanderAbilities,
+    firing,
+    handleSelectAbilityTier,
+    isFinished,
+    isMyTurn,
+    isSpectator,
+    isTierReady,
+    room.modeConfig.commanderAbilitiesEnabled,
+    selectedAbilityTier
+  ]);
 
   // Turn timer live countdown
   useEffect(() => {
@@ -850,10 +975,7 @@ export function BattleView({
         tone: 'ability'
       };
     } else if (ev.type === 'ability_triggered') {
-      const caster = room.players.find((p) => p.id === ev.casterId);
-      const abilityTitle = caster
-        ? t(`cmd.${caster.commander.commanderId}.abilityName` as TranslationKey)
-        : ev.abilityName;
+      const abilityTitle = t(`ab.${ev.abilityId}.name` as TranslationKey);
       next = {
         id: latest.id,
         headline: abilityTitle,
@@ -876,10 +998,17 @@ export function BattleView({
     return () => window.clearTimeout(hideTimer);
   }, [battleEvents, room.players]);
 
-  // Keyboard 'R' rotates Mirage relocation orientation
+  // Keyboard 'R' rotates Mirage ship relocation or Kraken Twin Broadside orientation
   useEffect(() => {
-    if (!abilityMode || activeAbility?.id !== 'evasive_maneuver' || !relocateShipId) return;
+    const canRotateAbility =
+      abilityMode &&
+      ((selectedAbility?.id === 'double_shot') ||
+        ((selectedAbility?.id === 'evasive_maneuver' || selectedAbility?.id === 'phantom_shift') &&
+          Boolean(relocateShipId)));
+    if (!canRotateAbility) return;
     const onKey = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
       if (e.key === 'r' || e.key === 'R') {
         e.preventDefault();
         soundEngine.uiClick();
@@ -888,7 +1017,7 @@ export function BattleView({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [abilityMode, activeAbility?.id, relocateShipId]);
+  }, [abilityMode, relocateShipId, selectedAbility?.id]);
 
   const myOwnShips = useMemo(() => {
     const board = isSharedBoard ? sharedBoard : me ? room.boards[me.id] : undefined;
@@ -907,11 +1036,42 @@ export function BattleView({
     return set;
   }, [myOwnShips]);
 
+  const intactOwnCells = useMemo(() => {
+    const set = new Set<string>();
+    for (const s of myOwnShips) {
+      if (s.isSunk) continue;
+      const hitSet = new Set(s.hits.map(coordKey));
+      for (const c of s.cells) {
+        if (!hitSet.has(coordKey(c))) {
+          set.add(coordKey(c));
+        }
+      }
+    }
+    return set;
+  }, [myOwnShips]);
+
   const buildSelfAbilityGhosts = useCallback(
     (board: SanitizedBoardDto | undefined, hover: Coord | null): GhostCellOverlay[] => {
-      if (!abilityMode || !canActivateAbility || !activeAbility || !board || !me) return [];
+      if (!abilityMode || !canActivateSelectedAbility || !selectedAbility || !board || !me) return [];
 
-      if (activeAbility.id === 'emergency_repair') {
+      if (selectedAbility.id === 'armor_plate') {
+        const shieldedKeys = new Set((board.ownArmorShields ?? []).map(coordKey));
+        const list: GhostCellOverlay[] = [];
+        for (const s of myOwnShips) {
+          if (s.isSunk) continue;
+          const hitSet = new Set(s.hits.map(coordKey));
+          for (const c of s.cells) {
+            const k = coordKey(c);
+            if (!hitSet.has(k) && !shieldedKeys.has(k)) {
+              const isHovered = hover && hover.x === c.x && hover.y === c.y;
+              list.push({ coord: c, tone: isHovered ? 'valid' : 'ability' });
+            }
+          }
+        }
+        return list;
+      }
+
+      if (selectedAbility.id === 'emergency_repair') {
         const list: GhostCellOverlay[] = [];
         for (const s of myOwnShips) {
           if (s.isSunk) continue;
@@ -922,7 +1082,22 @@ export function BattleView({
         return list;
       }
 
-      if (activeAbility.id === 'sea_mine' && hover) {
+      if (selectedAbility.id === 'deploy_decoy' && hover) {
+        const alreadyTargeted = board.revealedCells.some((r) => coordKey(r.coord) === coordKey(hover));
+        const blockedCoords = [
+          ...board.ownMines.filter((m) => !m.triggered).map((m) => m.coord),
+          ...(board.terrain.supplyCrates ?? []).filter((c) => !c.collected).map((c) => c.coord),
+          ...board.ownDecoys.filter((d) => !d.triggered).map((d) => d.coord)
+        ];
+        const valid =
+          !alreadyTargeted &&
+          canPlaceDecoyBuoy(hover, board.ownShips, board.terrain, room.modeConfig, {
+            blockedCoords
+          }).valid;
+        return [{ coord: hover, tone: valid ? 'ability' : 'invalid' }];
+      }
+
+      if (selectedAbility.id === 'sea_mine' && hover) {
         const valid = canPlaceSeaMine(
           hover,
           board.ownShips,
@@ -934,7 +1109,24 @@ export function BattleView({
         return [{ coord: hover, tone: valid ? 'ability' : 'invalid' }];
       }
 
-      if (activeAbility.id === 'evasive_maneuver') {
+      if (selectedAbility.id === 'minefield_cluster' && hover) {
+        const cross = getCrossCells(hover, board.width, board.height);
+        const existingMines = board.ownMines.filter((m) => !m.triggered).map((m) => m.coord);
+        const revealed = board.revealedCells.map((r) => r.coord);
+        const ghosts: GhostCellOverlay[] = [];
+        let validCount = 0;
+        for (const c of cross) {
+          const valid =
+            validCount < 3 &&
+            canPlaceSeaMine(c, board.ownShips, existingMines, revealed, board.terrain, room.modeConfig)
+              .valid;
+          if (valid) validCount += 1;
+          ghosts.push({ coord: c, tone: valid ? 'ability' : 'invalid' });
+        }
+        return ghosts;
+      }
+
+      if (selectedAbility.id === 'evasive_maneuver' || selectedAbility.id === 'phantom_shift') {
         if (!relocateShipId) {
           const list: GhostCellOverlay[] = [];
           for (const s of myOwnShips) {
@@ -956,6 +1148,10 @@ export function BattleView({
             ...board.ownMines.filter((m) => !m.triggered).map((m) => m.coord),
             ...(board.terrain.supplyCrates ?? []).filter((c) => !c.collected).map((c) => c.coord)
           ];
+          const maxDist =
+            selectedAbility.id === 'phantom_shift'
+              ? MIRAGE_PHANTOM_RELOCATE_DISTANCE
+              : MIRAGE_MAX_RELOCATE_DISTANCE;
           const valid = canRelocateShip(
             { ...ship, ...(tmpl ? { shapeTemplate: tmpl } : {}) },
             hover,
@@ -963,7 +1159,7 @@ export function BattleView({
             board.ownShips,
             board.terrain,
             room.modeConfig,
-            undefined,
+            maxDist,
             { blockedCoords }
           ).valid;
           return computeShipCells(hover, tmpl ?? ship.length, relocateOrientation)
@@ -978,13 +1174,13 @@ export function BattleView({
     },
     [
       abilityMode,
-      activeAbility,
-      canActivateAbility,
+      canActivateSelectedAbility,
       me,
       myOwnShips,
       relocateOrientation,
       relocateShipId,
-      room.modeConfig
+      room.modeConfig,
+      selectedAbility
     ]
   );
 
@@ -1033,12 +1229,18 @@ export function BattleView({
       return buildSelfAbilityGhosts(displayedBoard, hoverCoord);
     }
 
-    if (abilityMode && canActivateAbility && activeAbility) {
+    if (abilityMode && canActivateSelectedAbility && selectedAbility) {
       if (isSharedBoard && isSelfBoardAbility) {
         return buildSelfAbilityGhosts(displayedBoard, hoverCoord);
       }
       if (!hoverCoord) return [];
-      if (activeAbility.id === 'sonar_sweep') {
+      const islandSet = new Set(displayedBoard.terrain.islands.map(coordKey));
+      if (selectedAbility.id === 'recon_ping') {
+        return get2x2Cells(hoverCoord, displayedBoard.width, displayedBoard.height).map(
+          (coord) => ({ coord, tone: 'sonar' })
+        );
+      }
+      if (selectedAbility.id === 'sonar_sweep') {
         return getAreaCells(
           hoverCoord,
           VALKYRIE_SONAR_RADIUS,
@@ -1046,10 +1248,34 @@ export function BattleView({
           displayedBoard.height
         ).map((coord) => ({ coord, tone: 'sonar' }));
       }
-      if (activeAbility.id === 'cross_salvo') {
-        const islandSet = new Set(displayedBoard.terrain.islands.map(coordKey));
+      if (selectedAbility.id === 'orbital_recon') {
+        return getAreaCells(
+          hoverCoord,
+          VALKYRIE_ORBITAL_RADIUS,
+          displayedBoard.width,
+          displayedBoard.height
+        ).map((coord) => ({ coord, tone: 'sonar' }));
+      }
+      if (selectedAbility.id === 'double_shot') {
+        if (islandSet.has(coordKey(hoverCoord))) return [];
+        return getLine2Cells(
+          hoverCoord,
+          relocateOrientation,
+          displayedBoard.width,
+          displayedBoard.height
+        )
+          .filter((c) => !islandSet.has(coordKey(c)))
+          .map((coord) => ({ coord, tone: 'sonar' }));
+      }
+      if (selectedAbility.id === 'cross_salvo') {
         if (islandSet.has(coordKey(hoverCoord))) return [];
         return getCrossCells(hoverCoord, displayedBoard.width, displayedBoard.height)
+          .filter((c) => !islandSet.has(coordKey(c)))
+          .map((coord) => ({ coord, tone: 'sonar' }));
+      }
+      if (selectedAbility.id === 'broadside_barrage') {
+        if (islandSet.has(coordKey(hoverCoord))) return [];
+        return getAreaCells(hoverCoord, 1, displayedBoard.width, displayedBoard.height)
           .filter((c) => !islandSet.has(coordKey(c)))
           .map((coord) => ({ coord, tone: 'sonar' }));
       }
@@ -1079,34 +1305,63 @@ export function BattleView({
     ];
   }, [
     abilityMode,
-    activeAbility,
     activeFriendlyPlayer?.id,
     activeView,
     buildSelfAbilityGhosts,
-    canActivateAbility,
+    canActivateSelectedAbility,
     canShoot,
     displayedBoard,
     hoverCoord,
     isSelfBoardAbility,
     isSharedBoard,
     me,
-    myOwnShips
+    myOwnShips,
+    relocateOrientation,
+    selectedAbility
   ]);
 
   const handleSelfAbilityClick = async (board: SanitizedBoardDto, coord: Coord) => {
-    if (!activeAbility || !me || firing) return;
+    if (!selectedAbility || !me || firing) return;
     const ownerId = isSharedBoard ? SHARED_ARENA_BOARD_ID : me.id;
+    const tierPayload = { tier: selectedAbility.tier, abilityId: selectedAbility.id };
 
-    if (activeAbility.id === 'emergency_repair') {
-      if (!damagedOwnCells.has(coordKey(coord))) return;
+    if (selectedAbility.id === 'armor_plate') {
+      if (!intactOwnCells.has(coordKey(coord))) return;
       setFiring(true);
-      await onUseAbility({ targetPlayerId: ownerId, coord });
-      setAbilityMode(false);
+      await onUseAbility({ ...tierPayload, targetPlayerId: ownerId, coord });
+      setSelectedAbilityTier(null);
       setFiring(false);
       return;
     }
 
-    if (activeAbility.id === 'sea_mine') {
+    if (selectedAbility.id === 'emergency_repair') {
+      if (!damagedOwnCells.has(coordKey(coord))) return;
+      setFiring(true);
+      await onUseAbility({ ...tierPayload, targetPlayerId: ownerId, coord });
+      setSelectedAbilityTier(null);
+      setFiring(false);
+      return;
+    }
+
+    if (selectedAbility.id === 'deploy_decoy') {
+      const alreadyTargeted = board.revealedCells.some((r) => coordKey(r.coord) === coordKey(coord));
+      const blockedCoords = [
+        ...board.ownMines.filter((m) => !m.triggered).map((m) => m.coord),
+        ...(board.terrain.supplyCrates ?? []).filter((c) => !c.collected).map((c) => c.coord),
+        ...board.ownDecoys.filter((d) => !d.triggered).map((d) => d.coord)
+      ];
+      const check = canPlaceDecoyBuoy(coord, board.ownShips, board.terrain, room.modeConfig, {
+        blockedCoords
+      });
+      if (alreadyTargeted || !check.valid) return;
+      setFiring(true);
+      await onUseAbility({ ...tierPayload, targetPlayerId: ownerId, coord });
+      setSelectedAbilityTier(null);
+      setFiring(false);
+      return;
+    }
+
+    if (selectedAbility.id === 'sea_mine') {
       const check = canPlaceSeaMine(
         coord,
         board.ownShips,
@@ -1117,13 +1372,30 @@ export function BattleView({
       );
       if (!check.valid) return;
       setFiring(true);
-      await onUseAbility({ targetPlayerId: ownerId, coord });
-      setAbilityMode(false);
+      await onUseAbility({ ...tierPayload, targetPlayerId: ownerId, coord });
+      setSelectedAbilityTier(null);
       setFiring(false);
       return;
     }
 
-    if (activeAbility.id === 'evasive_maneuver') {
+    if (selectedAbility.id === 'minefield_cluster') {
+      const cross = getCrossCells(coord, board.width, board.height);
+      const existingMines = board.ownMines.filter((m) => !m.triggered).map((m) => m.coord);
+      const revealed = board.revealedCells.map((r) => r.coord);
+      const hasAnyValid = cross.some(
+        (c) =>
+          canPlaceSeaMine(c, board.ownShips, existingMines, revealed, board.terrain, room.modeConfig)
+            .valid
+      );
+      if (!hasAnyValid) return;
+      setFiring(true);
+      await onUseAbility({ ...tierPayload, targetPlayerId: ownerId, coord });
+      setSelectedAbilityTier(null);
+      setFiring(false);
+      return;
+    }
+
+    if (selectedAbility.id === 'evasive_maneuver' || selectedAbility.id === 'phantom_shift') {
       if (!relocateShipId) {
         const clickedShip = myOwnShips.find(
           (s) =>
@@ -1147,6 +1419,10 @@ export function BattleView({
         ...board.ownMines.filter((m) => !m.triggered).map((m) => m.coord),
         ...(board.terrain.supplyCrates ?? []).filter((c) => !c.collected).map((c) => c.coord)
       ];
+      const maxDist =
+        selectedAbility.id === 'phantom_shift'
+          ? MIRAGE_PHANTOM_RELOCATE_DISTANCE
+          : MIRAGE_MAX_RELOCATE_DISTANCE;
       const check = canRelocateShip(
         { ...ship, ...(tmpl ? { shapeTemplate: tmpl } : {}) },
         coord,
@@ -1154,19 +1430,20 @@ export function BattleView({
         board.ownShips,
         board.terrain,
         room.modeConfig,
-        undefined,
+        maxDist,
         { blockedCoords }
       );
       if (!check.valid) return;
 
       setFiring(true);
       await onUseAbility({
+        ...tierPayload,
         targetPlayerId: ownerId,
         shipTemplateId: ship.templateId,
         coord,
         orientation: relocateOrientation
       });
-      setAbilityMode(false);
+      setSelectedAbilityTier(null);
       setRelocateShipId(null);
       setFiring(false);
     }
@@ -1176,20 +1453,24 @@ export function BattleView({
     if (!isMyTurn || firing || firingRef.current || !displayedBoard || !displayedBoardOwnerId) return;
 
     if (activeView === 'own' && !isSharedBoard) {
-      if (!abilityMode || !canActivateAbility || !isSelfBoardAbility) return;
+      if (!abilityMode || !canActivateSelectedAbility || !isSelfBoardAbility) return;
       if (!me || activeFriendlyPlayer?.id !== me.id) return;
       await handleSelfAbilityClick(displayedBoard, coord);
       return;
     }
 
-    if (abilityMode && canActivateAbility && activeAbility) {
+    if (abilityMode && canActivateSelectedAbility && selectedAbility) {
       if (isSharedBoard && isSelfBoardAbility) {
         await handleSelfAbilityClick(displayedBoard, coord);
         return;
       }
-      if (activeAbility.requiresTargetBoard) {
+      if (selectedAbility.requiresTargetBoard) {
+        const isStrike =
+          selectedAbility.id === 'double_shot' ||
+          selectedAbility.id === 'cross_salvo' ||
+          selectedAbility.id === 'broadside_barrage';
         if (
-          activeAbility.id === 'cross_salvo' &&
+          isStrike &&
           displayedBoard.terrain.islands.some((c) => c.x === coord.x && c.y === coord.y)
         ) {
           return;
@@ -1197,8 +1478,14 @@ export function BattleView({
         firingRef.current = true;
         setFiring(true);
         triggerPostShotHold();
-        await onUseAbility({ targetPlayerId: displayedBoardOwnerId, coord });
-        setAbilityMode(false);
+        await onUseAbility({
+          tier: selectedAbility.tier,
+          abilityId: selectedAbility.id,
+          targetPlayerId: displayedBoardOwnerId,
+          coord,
+          ...(selectedAbility.id === 'double_shot' ? { orientation: relocateOrientation } : {})
+        });
+        setSelectedAbilityTier(null);
         setFiring(false);
         firingRef.current = false;
         return;
@@ -1289,7 +1576,10 @@ export function BattleView({
     if (isFinished) return active;
     if (isSpectator) return [];
     if (isSharedBoard) {
-      return active.filter((m) => m.ownerId !== null && m.ownerId === room.viewerId);
+      return active.filter((m) => {
+        const placer = m.placedByPlayerId ?? m.ownerId;
+        return placer !== null && placer === room.viewerId;
+      });
     }
     if (displayedBoardOwnerId !== room.viewerId) {
       return [];
@@ -1307,30 +1597,42 @@ export function BattleView({
   const activeStorm = displayedBoard?.terrain.storm;
 
   const abilityInstruction = useMemo(() => {
-    if (!abilityMode || !activeAbility) return null;
-    switch (activeAbility.id) {
+    if (!abilityMode || !selectedAbility) return null;
+    switch (selectedAbility.id) {
+      case 'armor_plate':
+        return t('battle.instArmorPlate');
       case 'emergency_repair':
         return t('battle.instRepair');
+      case 'recon_ping':
+        return t('battle.instReconPing');
       case 'sonar_sweep':
         return t('battle.instSonar');
+      case 'orbital_recon':
+        return t('battle.instOrbitalRecon');
+      case 'double_shot':
+        return t('battle.instDoubleShot');
       case 'cross_salvo':
         return t('battle.instSalvo');
+      case 'broadside_barrage':
+        return t('battle.instBroadsideBarrage');
+      case 'deploy_decoy':
+        return t('battle.instDeployDecoy');
       case 'evasive_maneuver':
         return relocateShipId ? t('battle.instRelocate2') : t('battle.instRelocate1');
+      case 'phantom_shift':
+        return relocateShipId ? t('battle.instPhantom2') : t('battle.instRelocate1');
       case 'sea_mine':
         return t('battle.instMine');
+      case 'minefield_cluster':
+        return t('battle.instMineCluster');
       default:
-        return activeAbility.description;
+        return selectedAbility.description;
     }
-  }, [abilityMode, activeAbility, relocateShipId, t]);
+  }, [abilityMode, relocateShipId, selectedAbility, t]);
 
   const energyPct = me
     ? Math.min(100, Math.round((me.commander.energy / Math.max(1, me.commander.maxEnergy)) * 100))
     : 0;
-  const costPct =
-    me && activeAbility
-      ? Math.min(100, Math.round((activeAbility.energyCost / Math.max(1, me.commander.maxEnergy)) * 100))
-      : 0;
 
   const leftHeroPlayer = activeFriendlyPlayer ?? room.players[0] ?? null;
   const rightHeroPlayer = activeEnemyPlayer ?? room.players[1] ?? null;
@@ -1363,9 +1665,13 @@ export function BattleView({
       hoverTargetCheck &&
       !hoverTargetCheck.targetable
   );
+  const isSonarAbility =
+    selectedAbility?.id === 'recon_ping' ||
+    selectedAbility?.id === 'sonar_sweep' ||
+    selectedAbility?.id === 'orbital_recon';
   const suppressIslandTarget =
     !canShoot ||
-    (isHoveringIsland && !(abilityMode && activeAbility?.id === 'sonar_sweep')) ||
+    (isHoveringIsland && !(abilityMode && isSonarAbility)) ||
     isHoveringLockedShotCell;
 
   const boardIsInteractive = canShoot;
@@ -1524,7 +1830,13 @@ export function BattleView({
           }
           onCellClick={handleCellClick}
           onCellRightClick={() => {
-            if (abilityMode && activeAbility?.id === 'evasive_maneuver' && relocateShipId) {
+            const canRotate =
+              abilityMode &&
+              (selectedAbility?.id === 'double_shot' ||
+                ((selectedAbility?.id === 'evasive_maneuver' ||
+                  selectedAbility?.id === 'phantom_shift') &&
+                  Boolean(relocateShipId)));
+            if (canRotate) {
               soundEngine.uiClick();
               setRelocateOrientation((prev) => rotateOrientationClockwise(prev));
             }
@@ -1911,9 +2223,12 @@ export function BattleView({
             </select>
           </div>
 
-          {/* Commander Ability Button */}
-          {room.modeConfig.commanderAbilitiesEnabled && me && commanderMeta && activeAbility && (
-            <div className="hud-ability-stack">
+          {/* Commander 3-Tier Ability Bar (Tier I Low · Tier II Medium · Tier III Ultimate) */}
+          {room.modeConfig.commanderAbilitiesEnabled && me && commanderMeta && commanderAbilities && (
+            <div
+              className="hud-ability-stack is-three-tier"
+              style={{ '--cmd-accent': commanderMeta.accentColor } as CSSProperties}
+            >
               <div className="hud-passive-line">
                 {me.commander.flagshipShieldActive && (
                   <span className="hud-passive-tag">{t('battle.passiveShield')}</span>
@@ -1931,47 +2246,95 @@ export function BattleView({
                 )}
               </div>
 
-              <button
-                type="button"
-                className={`hud-ability-btn ${abilityMode ? 'is-armed' : ''} ${canActivateAbility && !abilityMode ? 'is-ready' : ''}`}
-                style={{ '--cmd-accent': commanderMeta.accentColor } as CSSProperties}
-                disabled={!canActivateAbility}
-                onClick={() => {
-                  soundEngine.uiClick();
-                  setAbilityMode((prev) => {
-                    const next = !prev;
-                    if (!next) setRelocateShipId(null);
-                    if (next && !isSharedBoard && isSelfBoardAbility && me) {
-                      setSelectedFriendlyId(me.id);
-                      setManualPeek(null);
-                    }
-                    return next;
-                  });
-                }}
-                title={t(`cmd.${commanderMeta.id}.abilityDesc` as TranslationKey)}
-              >
-                <span className="hud-ability-fill" style={{ width: `${energyPct}%` }} />
-                <span className="hud-ability-threshold" style={{ left: `${costPct}%` }} />
-                <span className="hud-ability-inner">
-                  <span className="hud-ability-name">
-                    {abilityMode
-                      ? t('battle.abilityCancel')
-                      : me.commander.cooldownRemaining > 0
-                        ? t('battle.abilityCooldown', {
-                            name: t(`cmd.${commanderMeta.id}.abilityName` as TranslationKey),
-                            turns: me.commander.cooldownRemaining
-                          })
-                        : t(`cmd.${commanderMeta.id}.abilityName` as TranslationKey)}
+              {/* Shared Commander Energy Gauge with Tier Cost Markers */}
+              <div className="hud-energy-meter">
+                <div className="hud-energy-meter-head">
+                  <span className="hud-energy-meter-label">
+                    {t('battle.energyLabel')}
                   </span>
-                  <span className="hud-ability-cost">
-                    {t('battle.abilityCost', {
-                      current: me.commander.energy,
-                      max: me.commander.maxEnergy,
-                      cost: activeAbility.energyCost
-                    })}
+                  <span className="hud-energy-meter-val">
+                    {me.commander.energy}/{me.commander.maxEnergy}
+                    {me.commander.cooldownRemaining > 0 && (
+                      <span className="hud-energy-cd-pill">
+                        {t('battle.cdShort', { turns: me.commander.cooldownRemaining })}
+                      </span>
+                    )}
                   </span>
-                </span>
-              </button>
+                </div>
+                <div className="hud-energy-track">
+                  <span className="hud-energy-fill" style={{ width: `${energyPct}%` }} />
+                  {commanderAbilities.map((ab) => {
+                    const tickPct = Math.min(
+                      100,
+                      Math.round((ab.energyCost / Math.max(1, me.commander.maxEnergy)) * 100)
+                    );
+                    return (
+                      <span
+                        key={ab.id}
+                        className={`hud-energy-tick is-t${ab.tier}`}
+                        style={{ left: `${tickPct}%` }}
+                      />
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* 3 Tactical Tier Buttons: I (Low) · II (Medium) · III (Ultimate) */}
+              <div className="hud-tier-bar" role="group" aria-label={t('battle.abilitiesAria')}>
+                {commanderAbilities.map((ab) => {
+                  const ready = isTierReady(ab);
+                  const armed = selectedAbilityTier === ab.tier;
+                  const tierFillPct = Math.min(
+                    100,
+                    Math.round((me.commander.energy / Math.max(1, ab.energyCost)) * 100)
+                  );
+                  const abName = t(`ab.${ab.id}.name` as TranslationKey);
+                  const abShort = t(`ab.${ab.id}.short` as TranslationKey);
+                  const abDesc = t(`ab.${ab.id}.desc` as TranslationKey);
+                  const tierLabel = t(`tier.${ab.tier}.label` as TranslationKey);
+                  const tooltipContent = `${TIER_ROMAN[ab.tier]} · ${abName} (${tierLabel} · ${ab.energyCost} E · CD ${ab.cooldownTurns}R) — ${abDesc}`;
+
+                  return (
+                    <MarineTooltip key={ab.id} content={tooltipContent}>
+                      <button
+                        type="button"
+                        className={`hud-tier-btn is-tier-${ab.tier} ${armed ? 'is-armed' : ''} ${ready && !armed ? 'is-ready' : ''} ${!ready && !armed ? 'is-locked' : ''}`}
+                        disabled={!ready && !armed}
+                        onClick={() => {
+                          if (armed) {
+                            soundEngine.uiClick();
+                            setSelectedAbilityTier(null);
+                            setRelocateShipId(null);
+                            return;
+                          }
+                          void handleSelectAbilityTier(ab);
+                        }}
+                      >
+                        <span
+                          className="hud-tier-progress"
+                          style={{ width: `${tierFillPct}%` }}
+                          aria-hidden="true"
+                        />
+                        <span className="hud-tier-inner">
+                          <span className="hud-tier-top">
+                            <span className="hud-tier-roman">{TIER_ROMAN[ab.tier]}</span>
+                            <span className="hud-tier-icon" aria-hidden="true">
+                              {ABILITY_ICONS[ab.id]}
+                            </span>
+                            <span className="hud-tier-cost">{ab.energyCost}</span>
+                          </span>
+                          <span className="hud-tier-name">
+                            {armed ? t('battle.abilityCancel') : abShort}
+                          </span>
+                          <span className="hud-tier-key" aria-hidden="true">
+                            [{ab.tier}]
+                          </span>
+                        </span>
+                      </button>
+                    </MarineTooltip>
+                  );
+                })}
+              </div>
             </div>
           )}
         </aside>

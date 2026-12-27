@@ -1,7 +1,10 @@
 import type { ShipTemplate } from './types/common.js';
 import type {
+  AbilityId,
+  AbilityTier,
   ArenaThemeId,
   BattleRoyaleDensity,
+  CommanderAbilityMetadata,
   CommanderId,
   CommanderMetadata,
   CommanderModeId,
@@ -100,9 +103,14 @@ export const TEAM_LABELS: Record<TeamId, string> = {
 };
 
 export const MIRAGE_MAX_RELOCATE_DISTANCE = 2;
+export const MIRAGE_PHANTOM_RELOCATE_DISTANCE = 5;
+export const MIRAGE_MAX_ACTIVE_DECOYS = 2;
 export const AEGIS_JAMMING_RADIUS = 2;
 export const AEGIS_MINE_ENERGY_DRAIN = 30;
+export const AEGIS_EMP_ENERGY_DRAIN = 20;
+export const AEGIS_CLUSTER_EMP_DRAIN = 25;
 export const VALKYRIE_SONAR_RADIUS = 1; // 3x3 sector around center
+export const VALKYRIE_ORBITAL_RADIUS = 2; // 5x5 sector around center
 
 export const MAP_PING_TTL_MS = 4500;
 export const MAP_PING_COOLDOWN_MS = 1500;
@@ -497,132 +505,298 @@ export const GAME_MODE_PRESETS: Record<GameModeId, GameModeConfig> = {
 export const DEFAULT_COMMANDER_ID: CommanderId = 'ironclad';
 
 export const COMMANDER_CATALOG: CommanderMetadata[] = [
-  {
-    id: 'ironclad',
-    name: 'Admiral „Ironclad“',
-    roleTitle: 'Admiral',
-    codename: 'IRONCLAD',
-    accentColor: '#38bdf8',
-    maxEnergy: 100,
-    startingEnergy: 25,
-    energyGainPerTurn: 15,
-    energyGainPerHit: 20,
-    hitEnergyMultiplier: 1.0,
-    passiveName: 'Flaggschiff-Panzerung',
-    passiveDescription:
-      'Das Flaggschiff absorbiert den ersten gegnerischen Treffer ohne Schaden.',
-    activeAbility: {
-      id: 'emergency_repair',
-      name: 'Notfall-Reparatur',
-      description: 'Heilt 1 beschädigtes Segment eines noch nicht versenkten eigenen Schiffs.',
-      energyCost: 55,
-      cooldownTurns: 3,
-      targetPattern: 'own_damaged_cell',
-      requiresTargetBoard: false
-    },
-    fleetSummary: 'L-Kreuzer (5) · 2×2-Festung (4) · 3 · 3 · 2'
-  },
-  {
-    id: 'valkyrie',
-    name: 'Kapitänin „Valkyrie“',
-    roleTitle: 'Kapitänin',
-    codename: 'VALKYRIE',
-    accentColor: '#22d3ee',
-    maxEnergy: 100,
-    startingEnergy: 25,
-    energyGainPerTurn: 15,
-    energyGainPerHit: 20,
-    hitEnergyMultiplier: 1.0,
-    passiveName: 'Trümmer-Aufklärung',
-    passiveDescription:
-      'Versenkte gegnerische Schiffe decken automatisch alle angrenzenden Nachbarfelder auf.',
-    activeAbility: {
-      id: 'sonar_sweep',
-      name: '3×3-Sonar-Sweep',
-      description:
-        'Scannt einen 3×3-Sektor und meldet nur die Anzahl ungetroffener Schiffssegmente (Fog-of-War-sicher).',
-      energyCost: 50,
-      cooldownTurns: 2,
-      targetPattern: 'area_3x3',
-      requiresTargetBoard: true
-    },
-    fleetSummary: 'T-Träger (5) · Schnelle Linienflotte (4 · 3 · 3 · 2)'
-  },
-  {
-    id: 'kraken',
-    name: 'Korsar „Kraken“',
-    roleTitle: 'Korsar',
-    codename: 'KRAKEN',
-    accentColor: '#f97316',
-    maxEnergy: 100,
-    startingEnergy: 20,
-    energyGainPerTurn: 15,
-    energyGainPerHit: 20,
-    hitEnergyMultiplier: 1.2,
-    passiveName: 'Plünderer-Impuls',
-    passiveDescription: 'Erhält +20 % zusätzliche Energie bei jedem Schiffstreffer.',
-    activeAbility: {
-      id: 'cross_salvo',
-      name: 'Kreuz-Streusalve',
-      description: 'Feuert eine 5-Felder-Kreuzsalve (Zentrum + 4 Nachbarn) auf das Zielfeld ab.',
-      energyCost: 70,
-      cooldownTurns: 3,
-      targetPattern: 'cross_5',
-      requiresTargetBoard: true
-    },
-    fleetSummary: 'Kreuz-Flaggschiff (5) · Z-Korsar (4) · 3 · 3 · 2'
-  },
-  {
-    id: 'mirage',
-    name: 'Ingenieurin „Mirage“',
-    roleTitle: 'Ingenieurin',
-    codename: 'MIRAGE',
-    accentColor: '#c084fc',
-    maxEnergy: 100,
-    startingEnergy: 25,
-    energyGainPerTurn: 15,
-    energyGainPerHit: 20,
-    hitEnergyMultiplier: 1.0,
-    passiveName: 'Köderboje',
-    passiveDescription:
-      'Platziert 1 Köderboje in der Aufstellungsphase. Zeigt beim Gegner „Treffer“, zählt aber nicht als Schiff.',
-    activeAbility: {
-      id: 'evasive_maneuver',
-      name: 'Ausweichmanöver',
-      description: 'Verschiebt ein unbeschädigtes eigenes Schiff um bis zu 2 Felder.',
-      energyCost: 55,
-      cooldownTurns: 3,
-      targetPattern: 'relocate_ship',
-      requiresTargetBoard: false
-    },
-    fleetSummary: 'S-Träger (5) · L-Kreuzer (4) · Winkel (3) · 3 · 2'
-  },
-  {
-    id: 'aegis',
-    name: 'Taktiker „Aegis“',
-    roleTitle: 'Taktiker',
-    codename: 'AEGIS',
-    accentColor: '#34d399',
-    maxEnergy: 100,
-    startingEnergy: 25,
-    energyGainPerTurn: 15,
-    energyGainPerHit: 20,
-    hitEnergyMultiplier: 1.0,
-    passiveName: 'ECM-Störfeld',
-    passiveDescription:
-      'Stört gegnerische Sonar-Scans im Umkreis des eigenen Flaggschiffs, solange es intakt ist.',
-    activeAbility: {
-      id: 'sea_mine',
-      name: 'Versteckte Seemine',
-      description:
-        'Platziert eine versteckte Seemine auf einem freien eigenen Wasserfeld. Entzieht dem Gegner bei Auslösung Energie und Bonus-Zug.',
-      energyCost: 45,
-      cooldownTurns: 2,
-      targetPattern: 'own_empty_cell',
-      requiresTargetBoard: false
-    },
-    fleetSummary: 'U-Kommandoschiff (5) · Winkel (4 & 3) · 3 · 2'
-  }
+  (() => {
+    const abilities = [
+      {
+        id: 'armor_plate',
+        tier: 1,
+        name: 'Reaktiv-Panzerung',
+        description:
+          'Verpasst 1 intakten eigenen Schiffssegment eine Panzerplatte, die den nächsten gegnerischen Treffer abwehrt.',
+        energyCost: 25,
+        cooldownTurns: 1,
+        targetPattern: 'own_intact_ship_cell',
+        requiresTargetBoard: false
+      },
+      {
+        id: 'emergency_repair',
+        tier: 2,
+        name: 'Notfall-Reparatur',
+        description:
+          'Heilt 1 beschädigtes Segment eines noch nicht versenkten eigenen Schiffs.',
+        energyCost: 55,
+        cooldownTurns: 2,
+        targetPattern: 'own_damaged_cell',
+        requiresTargetBoard: false
+      },
+      {
+        id: 'fortress_overdrive',
+        tier: 3,
+        name: 'Festungs-Protokoll',
+        description:
+          'Heilt bis zu 2 beschädigte eigene Schiffssegmente gleichzeitig und aktiviert Flaggschiff-Schild sowie Reaktiv-Panzerung.',
+        energyCost: 90,
+        cooldownTurns: 4,
+        targetPattern: 'self',
+        requiresTargetBoard: false
+      }
+    ] as const satisfies readonly [
+      CommanderAbilityMetadata,
+      CommanderAbilityMetadata,
+      CommanderAbilityMetadata
+    ];
+    return {
+      id: 'ironclad' as const,
+      name: 'Admiral „Ironclad“',
+      roleTitle: 'Admiral',
+      codename: 'IRONCLAD',
+      accentColor: '#38bdf8',
+      maxEnergy: 120,
+      startingEnergy: 25,
+      energyGainPerTurn: 15,
+      energyGainPerHit: 20,
+      hitEnergyMultiplier: 1.0,
+      passiveName: 'Flaggschiff-Panzerung',
+      passiveDescription:
+        'Das Flaggschiff absorbiert den ersten gegnerischen Treffer ohne Schaden.',
+      abilities,
+      activeAbility: abilities[1],
+      fleetSummary: 'L-Kreuzer (5) · 2×2-Festung (4) · 3 · 3 · 2'
+    };
+  })(),
+  (() => {
+    const abilities = [
+      {
+        id: 'recon_ping',
+        tier: 1,
+        name: '2×2-Aufklärungs-Ping',
+        description:
+          'Scannt einen kompakten 2×2-Sektor und meldet die genaue Anzahl ungetroffener Schiffssegmente.',
+        energyCost: 25,
+        cooldownTurns: 1,
+        targetPattern: 'area_2x2',
+        requiresTargetBoard: true
+      },
+      {
+        id: 'sonar_sweep',
+        tier: 2,
+        name: '3×3-Sonar-Sweep',
+        description:
+          'Scannt einen 3×3-Sektor und meldet nur die Anzahl ungetroffener Schiffssegmente (Fog-of-War-sicher).',
+        energyCost: 50,
+        cooldownTurns: 2,
+        targetPattern: 'area_3x3',
+        requiresTargetBoard: true
+      },
+      {
+        id: 'orbital_recon',
+        tier: 3,
+        name: 'Tiefen-Satellitenscan',
+        description:
+          'Scannt einen großen 5×5-Sektor, klärt bis zu 3 freie Wasserfelder auf und erzielt 1 Präzisions-Luftschlag auf ein geortetes Schiff.',
+        energyCost: 90,
+        cooldownTurns: 4,
+        targetPattern: 'area_5x5',
+        requiresTargetBoard: true
+      }
+    ] as const satisfies readonly [
+      CommanderAbilityMetadata,
+      CommanderAbilityMetadata,
+      CommanderAbilityMetadata
+    ];
+    return {
+      id: 'valkyrie' as const,
+      name: 'Kapitänin „Valkyrie“',
+      roleTitle: 'Kapitänin',
+      codename: 'VALKYRIE',
+      accentColor: '#22d3ee',
+      maxEnergy: 120,
+      startingEnergy: 25,
+      energyGainPerTurn: 15,
+      energyGainPerHit: 20,
+      hitEnergyMultiplier: 1.0,
+      passiveName: 'Trümmer-Aufklärung',
+      passiveDescription:
+        'Versenkte gegnerische Schiffe decken automatisch alle angrenzenden Nachbarfelder auf.',
+      abilities,
+      activeAbility: abilities[1],
+      fleetSummary: 'T-Träger (5) · Schnelle Linienflotte (4 · 3 · 3 · 2)'
+    };
+  })(),
+  (() => {
+    const abilities = [
+      {
+        id: 'double_shot',
+        tier: 1,
+        name: 'Doppelschuss-Salve',
+        description:
+          'Feuert 2 präzise Granaten gleichzeitig auf benachbarte Zielfelder ab (mit R / Rechtsklick drehbar).',
+        energyCost: 30,
+        cooldownTurns: 1,
+        targetPattern: 'line_2',
+        requiresTargetBoard: true
+      },
+      {
+        id: 'cross_salvo',
+        tier: 2,
+        name: 'Kreuz-Streusalve',
+        description: 'Feuert eine 5-Felder-Kreuzsalve (Zentrum + 4 Nachbarn) auf das Zielfeld ab.',
+        energyCost: 70,
+        cooldownTurns: 3,
+        targetPattern: 'cross_5',
+        requiresTargetBoard: true
+      },
+      {
+        id: 'broadside_barrage',
+        tier: 3,
+        name: '3×3-Breitseiten-Sperrfeuer',
+        description:
+          'Feuert ein verheerendes 3×3-Flächen-Sperrfeuer auf bis zu 9 unbeschossene Felder gleichzeitig ab.',
+        energyCost: 100,
+        cooldownTurns: 4,
+        targetPattern: 'area_3x3_strike',
+        requiresTargetBoard: true
+      }
+    ] as const satisfies readonly [
+      CommanderAbilityMetadata,
+      CommanderAbilityMetadata,
+      CommanderAbilityMetadata
+    ];
+    return {
+      id: 'kraken' as const,
+      name: 'Korsar „Kraken“',
+      roleTitle: 'Korsar',
+      codename: 'KRAKEN',
+      accentColor: '#f97316',
+      maxEnergy: 120,
+      startingEnergy: 20,
+      energyGainPerTurn: 15,
+      energyGainPerHit: 20,
+      hitEnergyMultiplier: 1.2,
+      passiveName: 'Plünderer-Impuls',
+      passiveDescription: 'Erhält +20 % zusätzliche Energie bei jedem Schiffstreffer.',
+      abilities,
+      activeAbility: abilities[1],
+      fleetSummary: 'Kreuz-Flaggschiff (5) · Z-Korsar (4) · 3 · 3 · 2'
+    };
+  })(),
+  (() => {
+    const abilities = [
+      {
+        id: 'deploy_decoy',
+        tier: 1,
+        name: 'Holo-Köderboje',
+        description:
+          'Setzt im laufenden Gefecht eine zusätzliche versteckte Köderboje auf ein freies eigenes Wasserfeld (max. 2 aktiv).',
+        energyCost: 25,
+        cooldownTurns: 1,
+        targetPattern: 'own_empty_cell',
+        requiresTargetBoard: false
+      },
+      {
+        id: 'evasive_maneuver',
+        tier: 2,
+        name: 'Ausweichmanöver',
+        description: 'Verschiebt ein unbeschädigtes eigenes Schiff um bis zu 2 Felder.',
+        energyCost: 55,
+        cooldownTurns: 3,
+        targetPattern: 'relocate_ship',
+        requiresTargetBoard: false
+      },
+      {
+        id: 'phantom_shift',
+        tier: 3,
+        name: 'Phantom-Tarnmanöver',
+        description:
+          'Verlegt ein unbeschädigtes eigenes Schiff um bis zu 5 Felder und hinterlässt eine scharfe Köderboje an der alten Position.',
+        energyCost: 85,
+        cooldownTurns: 4,
+        targetPattern: 'relocate_ship_far',
+        requiresTargetBoard: false
+      }
+    ] as const satisfies readonly [
+      CommanderAbilityMetadata,
+      CommanderAbilityMetadata,
+      CommanderAbilityMetadata
+    ];
+    return {
+      id: 'mirage' as const,
+      name: 'Ingenieurin „Mirage“',
+      roleTitle: 'Ingenieurin',
+      codename: 'MIRAGE',
+      accentColor: '#c084fc',
+      maxEnergy: 120,
+      startingEnergy: 25,
+      energyGainPerTurn: 15,
+      energyGainPerHit: 20,
+      hitEnergyMultiplier: 1.0,
+      passiveName: 'Köderboje',
+      passiveDescription:
+        'Platziert 1 Köderboje in der Aufstellungsphase. Zeigt beim Gegner „Treffer“, zählt aber nicht als Schiff.',
+      abilities,
+      activeAbility: abilities[1],
+      fleetSummary: 'S-Träger (5) · L-Kreuzer (4) · Winkel (3) · 3 · 2'
+    };
+  })(),
+  (() => {
+    const abilities = [
+      {
+        id: 'ecm_scramble',
+        tier: 1,
+        name: 'EMP-Störimpuls',
+        description:
+          'Entzieht gegnerischen Kommandanten 20 Energie und löscht die neueste feindliche Sonar-Aufklärung auf deinem Gebiet.',
+        energyCost: 25,
+        cooldownTurns: 1,
+        targetPattern: 'self',
+        requiresTargetBoard: false
+      },
+      {
+        id: 'sea_mine',
+        tier: 2,
+        name: 'Versteckte Seemine',
+        description:
+          'Platziert eine versteckte Seemine auf einem freien eigenen Wasserfeld. Entzieht dem Gegner bei Auslösung Energie und Bonus-Zug.',
+        energyCost: 45,
+        cooldownTurns: 2,
+        targetPattern: 'own_empty_cell',
+        requiresTargetBoard: false
+      },
+      {
+        id: 'minefield_cluster',
+        tier: 3,
+        name: 'Minenfeld-Cluster',
+        description:
+          'Legt bis zu 3 versteckte Seeminen gleichzeitig im Kreuzmuster und entzieht gegnerischen Kommandanten sofort 25 Energie.',
+        energyCost: 90,
+        cooldownTurns: 4,
+        targetPattern: 'cross_mine_cluster',
+        requiresTargetBoard: false
+      }
+    ] as const satisfies readonly [
+      CommanderAbilityMetadata,
+      CommanderAbilityMetadata,
+      CommanderAbilityMetadata
+    ];
+    return {
+      id: 'aegis' as const,
+      name: 'Taktiker „Aegis“',
+      roleTitle: 'Taktiker',
+      codename: 'AEGIS',
+      accentColor: '#34d399',
+      maxEnergy: 120,
+      startingEnergy: 25,
+      energyGainPerTurn: 15,
+      energyGainPerHit: 20,
+      hitEnergyMultiplier: 1.0,
+      passiveName: 'ECM-Störfeld',
+      passiveDescription:
+        'Stört gegnerische Sonar-Scans im Umkreis des eigenen Flaggschiffs, solange es intakt ist.',
+      abilities,
+      activeAbility: abilities[1],
+      fleetSummary: 'U-Kommandoschiff (5) · Winkel (4 & 3) · 3 · 2'
+    };
+  })()
 ];
 
 export const COMMANDER_BY_ID: Record<CommanderId, CommanderMetadata> = COMMANDER_CATALOG.reduce(
@@ -632,3 +806,22 @@ export const COMMANDER_BY_ID: Record<CommanderId, CommanderMetadata> = COMMANDER
   },
   {} as Record<CommanderId, CommanderMetadata>
 );
+
+/**
+ * Resolves a commander's ability by explicit abilityId or tier (1 | 2 | 3).
+ * Falls back cleanly to Tier 2 (`activeAbility`) when neither is provided.
+ */
+export function resolveCommanderAbility(
+  commanderId: CommanderId,
+  selector?: { tier?: AbilityTier; abilityId?: AbilityId }
+): CommanderAbilityMetadata | null {
+  const meta = COMMANDER_BY_ID[commanderId];
+  if (!meta) return null;
+  if (selector?.abilityId) {
+    return meta.abilities.find((a) => a.id === selector.abilityId) ?? null;
+  }
+  if (selector?.tier !== undefined) {
+    return meta.abilities.find((a) => a.tier === selector.tier) ?? null;
+  }
+  return meta.activeAbility;
+}
