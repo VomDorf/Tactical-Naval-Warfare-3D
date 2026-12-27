@@ -396,6 +396,20 @@ export function HelpModal({
             </div>
           )}
         </div>
+
+        <div className="help-footer">
+          <span className="help-version">
+            {t('help.version', { version: __APP_VERSION__ })}
+          </span>
+          <a
+            className="help-repo-link"
+            href="https://github.com/VomDorf/Tactical-Naval-Warfare-3D"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            {t('help.githubLink')}
+          </a>
+        </div>
       </div>
     </div>
   );

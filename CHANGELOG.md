@@ -4,6 +4,30 @@ All notable changes to **Tactical Naval Warfare 3D** are documented in this file
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.0] - 2026-12-27
+
+### Added
+- **Epic 3D Home Screen:** Animated 3D naval backdrop, lobby-only settings, and styled leave button.
+- **Accountless Leaderboard:** Persistent player rankings with German bot names and streak-on-hit default.
+- **Private Lobbies & Invite Links:** Password-protected rooms, one-click invite links with password prefill, host tooltips, and in-match lock indicators.
+- **Broken 3D Sunken Ships & Sinking Animation:** Sunken warships render as fractured original 3D models with a dramatic sinking animation synced after cloud transitions.
+- **Dynamic Commander Cards:** Commander abilities and visual ship shapes dynamically adapt to lobby settings.
+- **Dark Board Colors & Customizable Hit/Miss Effects:** Exact-fit sunken 3D ships and selectable hit/miss marker styles in the Help/Optics menu.
+- **Synchronized Version Display:** Single-source-of-truth version injected from `package.json` via Vite and displayed in the Help modal footer with GitHub link.
+
+### Changed
+- **Audio Default:** Default master audio volume lowered to 10%.
+- **DE/EN Localization:** Localized home screen and page title for German and English.
+- **Default Rules:** Adjacent ships enabled by default; streak-on-hit default.
+
+## [1.1.0] - 2026-12-27
+
+### Added
+- **Full DE/EN i18n Support:** Complete English and German localization across the UI.
+
+### Fixed
+- **CI Build & Aiming Crosshair:** Resolved CI build failure and hid the aiming crosshair outside the player's turn.
+
 ## [1.0.0] - 2026-12-26
 
 ### Added

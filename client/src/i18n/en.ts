@@ -505,6 +505,8 @@ export const en: Record<TranslationKey, string> = {
   'help.title': 'Combat Manual & Game Guide',
   'help.subtitle': 'Available anytime — your active match continues uninterrupted in the background.',
   'help.close': 'Close',
+  'help.version': 'Version v{version}',
+  'help.githubLink': 'GitHub',
   'help.tabEnergy': 'Energy System',
   'help.tabRules': 'Rules & Board',
   'help.tabControls': 'Controls & Keys',

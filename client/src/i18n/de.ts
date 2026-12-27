@@ -503,6 +503,8 @@ export const de = {
   'help.title': 'Gefechts-Handbuch & Spielhilfe',
   'help.subtitle': 'Jederzeit abrufbar — dein laufendes Match läuft im Hintergrund ungestört weiter.',
   'help.close': 'Schließen',
+  'help.version': 'Version v{version}',
+  'help.githubLink': 'GitHub',
   'help.tabEnergy': 'Energie-System',
   'help.tabRules': 'Zugregeln & Board',
   'help.tabControls': 'Steuerung & Kürzel',
