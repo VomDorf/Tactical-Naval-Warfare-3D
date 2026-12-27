@@ -803,7 +803,8 @@ export class BoardScene3D {
         !existing ||
         existing.orientation !== s.orientation ||
         existing.cellsSignature !== cellsSig ||
-        existing.isFlagship !== isFlagship;
+        existing.isFlagship !== isFlagship ||
+        existing.isSunk !== isSunk;
 
       if (needsRebuild) {
         if (existing) {
@@ -813,16 +814,6 @@ export class BoardScene3D {
         const created = createShipInstance3D(s, this.boardWidth, this.boardHeight, isFlagship);
         this.shipInstances.set(key, created);
         this.shipsGroup.add(created.root);
-      } else if (existing && existing.isSunk !== isSunk) {
-        existing.isSunk = isSunk;
-        if (isSunk) {
-          existing.sunkProgress = 0;
-          for (const mat of existing.hullMaterials) {
-            mat.color.setHex(0x262b33);
-            mat.roughness = 0.88;
-            mat.metalness = 0.22;
-          }
-        }
       }
     }
 

@@ -1,20 +1,14 @@
-export const DEFAULT_SFX_VOLUME = 0.7;
+export const DEFAULT_SFX_VOLUME = 0.1;
 export const DEFAULT_SFX_MUTED = false;
-export const DEFAULT_AMBIENCE_VOLUME = 0.45;
+export const DEFAULT_AMBIENCE_VOLUME = 0.1;
 export const DEFAULT_AMBIENCE_MUTED = false;
 
 // Legacy aliases
 export const DEFAULT_VOLUME = DEFAULT_SFX_VOLUME;
 export const DEFAULT_MUTED = DEFAULT_SFX_MUTED;
 
-const SFX_VOLUME_KEY = 'schiffe.audio.sfxVolume';
-const SFX_MUTED_KEY = 'schiffe.audio.sfxMuted';
-const AMBIENCE_VOLUME_KEY = 'schiffe.audio.ambienceVolume';
-const AMBIENCE_MUTED_KEY = 'schiffe.audio.ambienceMuted';
-
-// Legacy storage keys for seamless migration
-const LEGACY_VOLUME_KEY = 'schiffe.audio.volume';
-const LEGACY_MUTED_KEY = 'schiffe.audio.muted';
+// Versioned audio settings key so existing users migrate cleanly to the gentle 10% default
+const AUDIO_STORAGE_KEY_V2 = 'tnw_audio_v2';
 
 export interface StoredAudioSettings {
   sfxVolume: number;
@@ -47,91 +41,79 @@ function getSafeStorage(): Storage | null {
   }
 }
 
-function readNumber(storage: Storage, key: string, fallbackKey: string | null, defaultVal: number): number {
+function readV2Settings(storage: Storage): StoredAudioSettings | null {
   try {
-    const raw = storage.getItem(key) ?? (fallbackKey ? storage.getItem(fallbackKey) : null);
-    if (raw !== null) {
-      const parsed = Number(raw);
-      if (Number.isFinite(parsed)) {
-        return clampVolume(parsed, defaultVal);
-      }
-    }
+    const raw = storage.getItem(AUDIO_STORAGE_KEY_V2);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<StoredAudioSettings>;
+    return {
+      sfxVolume:
+        typeof parsed.sfxVolume === 'number'
+          ? clampVolume(parsed.sfxVolume, DEFAULT_SFX_VOLUME)
+          : DEFAULT_SFX_VOLUME,
+      sfxMuted: typeof parsed.sfxMuted === 'boolean' ? parsed.sfxMuted : DEFAULT_SFX_MUTED,
+      ambienceVolume:
+        typeof parsed.ambienceVolume === 'number'
+          ? clampVolume(parsed.ambienceVolume, DEFAULT_AMBIENCE_VOLUME)
+          : DEFAULT_AMBIENCE_VOLUME,
+      ambienceMuted:
+        typeof parsed.ambienceMuted === 'boolean' ? parsed.ambienceMuted : DEFAULT_AMBIENCE_MUTED
+    };
   } catch {
-    // Ignore storage read errors.
+    return null;
   }
-  return defaultVal;
 }
 
-function readBoolean(storage: Storage, key: string, fallbackKey: string | null, defaultVal: boolean): boolean {
+function writeV2Settings(storage: Storage, settings: StoredAudioSettings): void {
   try {
-    const raw = storage.getItem(key) ?? (fallbackKey ? storage.getItem(fallbackKey) : null);
-    if (raw === 'true' || raw === '1') return true;
-    if (raw === 'false' || raw === '0') return false;
+    storage.setItem(AUDIO_STORAGE_KEY_V2, JSON.stringify(settings));
   } catch {
-    // Ignore storage read errors.
+    // Ignore storage write errors.
   }
-  return defaultVal;
 }
 
 export function loadAudioSettings(): StoredAudioSettings {
+  const defaults: StoredAudioSettings = {
+    sfxVolume: DEFAULT_SFX_VOLUME,
+    sfxMuted: DEFAULT_SFX_MUTED,
+    ambienceVolume: DEFAULT_AMBIENCE_VOLUME,
+    ambienceMuted: DEFAULT_AMBIENCE_MUTED
+  };
+
   const storage = getSafeStorage();
   if (!storage) {
-    return {
-      sfxVolume: DEFAULT_SFX_VOLUME,
-      sfxMuted: DEFAULT_SFX_MUTED,
-      ambienceVolume: DEFAULT_AMBIENCE_VOLUME,
-      ambienceMuted: DEFAULT_AMBIENCE_MUTED
-    };
+    return defaults;
   }
 
-  return {
-    sfxVolume: readNumber(storage, SFX_VOLUME_KEY, LEGACY_VOLUME_KEY, DEFAULT_SFX_VOLUME),
-    sfxMuted: readBoolean(storage, SFX_MUTED_KEY, LEGACY_MUTED_KEY, DEFAULT_SFX_MUTED),
-    ambienceVolume: readNumber(storage, AMBIENCE_VOLUME_KEY, null, DEFAULT_AMBIENCE_VOLUME),
-    ambienceMuted: readBoolean(storage, AMBIENCE_MUTED_KEY, null, DEFAULT_AMBIENCE_MUTED)
+  return readV2Settings(storage) ?? defaults;
+}
+
+function updateStoredAudio(patch: Partial<StoredAudioSettings>): void {
+  const storage = getSafeStorage();
+  if (!storage) return;
+  const current = readV2Settings(storage) ?? {
+    sfxVolume: DEFAULT_SFX_VOLUME,
+    sfxMuted: DEFAULT_SFX_MUTED,
+    ambienceVolume: DEFAULT_AMBIENCE_VOLUME,
+    ambienceMuted: DEFAULT_AMBIENCE_MUTED
   };
+  writeV2Settings(storage, { ...current, ...patch });
 }
 
 export function saveSfxVolume(volume: number): void {
-  const storage = getSafeStorage();
-  if (!storage) return;
-  try {
-    const clamped = String(clampVolume(volume, DEFAULT_SFX_VOLUME));
-    storage.setItem(SFX_VOLUME_KEY, clamped);
-  } catch {
-    // Ignore storage write errors.
-  }
+  updateStoredAudio({ sfxVolume: clampVolume(volume, DEFAULT_SFX_VOLUME) });
 }
 
 export function saveSfxMuted(muted: boolean): void {
-  const storage = getSafeStorage();
-  if (!storage) return;
-  try {
-    storage.setItem(SFX_MUTED_KEY, muted ? 'true' : 'false');
-  } catch {
-    // Ignore storage write errors.
-  }
+  updateStoredAudio({ sfxMuted: Boolean(muted) });
 }
 
 export function saveAmbienceVolume(volume: number): void {
-  const storage = getSafeStorage();
-  if (!storage) return;
-  try {
-    const clamped = String(clampVolume(volume, DEFAULT_AMBIENCE_VOLUME));
-    storage.setItem(AMBIENCE_VOLUME_KEY, clamped);
-  } catch {
-    // Ignore storage write errors.
-  }
+  updateStoredAudio({ ambienceVolume: clampVolume(volume, DEFAULT_AMBIENCE_VOLUME) });
 }
 
 export function saveAmbienceMuted(muted: boolean): void {
-  const storage = getSafeStorage();
-  if (!storage) return;
-  try {
-    storage.setItem(AMBIENCE_MUTED_KEY, muted ? 'true' : 'false');
-  } catch {
-    // Ignore storage write errors.
-  }
+  updateStoredAudio({ ambienceMuted: Boolean(muted) });
 }
 
 // Legacy compatibility exports

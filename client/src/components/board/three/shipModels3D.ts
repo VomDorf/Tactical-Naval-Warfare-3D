@@ -26,6 +26,7 @@ export interface ShipInstance3D {
   shieldMesh: THREE.Mesh | null;
   ecmRing: THREE.Mesh | null;
   wakeGroup: THREE.Group | null;
+  sunkSmokePuffs?: THREE.Mesh[];
   phaseOffset: number;
   listDirection: number;
   isSunk: boolean;
@@ -387,6 +388,270 @@ function hashString(str: string): number {
     h = Math.imul(h, 16777619);
   }
   return (h >>> 0) / 4294967295;
+}
+
+// ---------------------------------------------------------------------------
+// Exact CPU triangle splitter for breaking any 3D warship cleanly in half
+// ---------------------------------------------------------------------------
+interface ClipVertex {
+  px: number;
+  py: number;
+  pz: number;
+  nx: number;
+  ny: number;
+  nz: number;
+  u: number;
+  v: number;
+}
+
+function lerpClipVertex(a: ClipVertex, b: ClipVertex, t: number): ClipVertex {
+  let nx = a.nx + (b.nx - a.nx) * t;
+  let ny = a.ny + (b.ny - a.ny) * t;
+  let nz = a.nz + (b.nz - a.nz) * t;
+  const nLen = Math.hypot(nx, ny, nz);
+  if (nLen > 1e-5) {
+    nx /= nLen;
+    ny /= nLen;
+    nz /= nLen;
+  }
+  return {
+    px: a.px + (b.px - a.px) * t,
+    py: a.py + (b.py - a.py) * t,
+    pz: a.pz + (b.pz - a.pz) * t,
+    nx,
+    ny,
+    nz,
+    u: a.u + (b.u - a.u) * t,
+    v: a.v + (b.v - a.v) * t
+  };
+}
+
+function clipGeometryAtLocalX(
+  sourceGeo: THREE.BufferGeometry,
+  relMatrix: THREE.Matrix4,
+  splitX: number,
+  keepPositive: boolean
+): THREE.BufferGeometry | null {
+  const nonIndexed = sourceGeo.index ? sourceGeo.toNonIndexed() : sourceGeo;
+  const posAttr = nonIndexed.getAttribute('position');
+  if (!posAttr || posAttr.count < 3) {
+    if (nonIndexed !== sourceGeo) nonIndexed.dispose();
+    return null;
+  }
+  const normAttr = nonIndexed.getAttribute('normal');
+  const uvAttr = nonIndexed.getAttribute('uv');
+  const hasUv = Boolean(uvAttr);
+
+  const normalMat = new THREE.Matrix3().getNormalMatrix(relMatrix);
+  const tmpPos = new THREE.Vector3();
+  const tmpNorm = new THREE.Vector3();
+
+  const readVert = (idx: number): ClipVertex => {
+    tmpPos.set(posAttr.getX(idx), posAttr.getY(idx), posAttr.getZ(idx)).applyMatrix4(relMatrix);
+    if (normAttr) {
+      tmpNorm
+        .set(normAttr.getX(idx), normAttr.getY(idx), normAttr.getZ(idx))
+        .applyMatrix3(normalMat)
+        .normalize();
+    } else {
+      tmpNorm.set(0, 1, 0);
+    }
+    return {
+      px: tmpPos.x,
+      py: tmpPos.y,
+      pz: tmpPos.z,
+      nx: tmpNorm.x,
+      ny: tmpNorm.y,
+      nz: tmpNorm.z,
+      u: uvAttr ? uvAttr.getX(idx) : 0,
+      v: uvAttr ? uvAttr.getY(idx) : 0
+    };
+  };
+
+  const outPos: number[] = [];
+  const outNorm: number[] = [];
+  const outUv: number[] = [];
+
+  const pushTri = (a: ClipVertex, b: ClipVertex, c: ClipVertex) => {
+    outPos.push(a.px, a.py, a.pz, b.px, b.py, b.pz, c.px, c.py, c.pz);
+    outNorm.push(a.nx, a.ny, a.nz, b.nx, b.ny, b.nz, c.nx, c.ny, c.nz);
+    if (hasUv) {
+      outUv.push(a.u, a.v, b.u, b.v, c.u, c.v);
+    }
+  };
+
+  const sign = keepPositive ? 1 : -1;
+  const triCount = Math.floor(posAttr.count / 3);
+
+  for (let t = 0; t < triCount; t += 1) {
+    const v0 = readVert(t * 3);
+    const v1 = readVert(t * 3 + 1);
+    const v2 = readVert(t * 3 + 2);
+
+    const d0 = (v0.px - splitX) * sign;
+    const d1 = (v1.px - splitX) * sign;
+    const d2 = (v2.px - splitX) * sign;
+
+    const in0 = d0 >= 0;
+    const in1 = d1 >= 0;
+    const in2 = d2 >= 0;
+    const inCount = (in0 ? 1 : 0) + (in1 ? 1 : 0) + (in2 ? 1 : 0);
+
+    if (inCount === 0) continue;
+    if (inCount === 3) {
+      pushTri(v0, v1, v2);
+      continue;
+    }
+
+    if (inCount === 1) {
+      let a: ClipVertex;
+      let b: ClipVertex;
+      let c: ClipVertex;
+      let da: number;
+      let db: number;
+      let dc: number;
+      if (in0) {
+        a = v0; b = v1; c = v2; da = d0; db = d1; dc = d2;
+      } else if (in1) {
+        a = v1; b = v2; c = v0; da = d1; db = d2; dc = d0;
+      } else {
+        a = v2; b = v0; c = v1; da = d2; db = d0; dc = d1;
+      }
+      const ab = lerpClipVertex(a, b, da / (da - db));
+      const ac = lerpClipVertex(a, c, da / (da - dc));
+      pushTri(a, ab, ac);
+    } else {
+      let a: ClipVertex;
+      let b: ClipVertex;
+      let c: ClipVertex;
+      let da: number;
+      let db: number;
+      let dc: number;
+      if (!in2) {
+        a = v0; b = v1; c = v2; da = d0; db = d1; dc = d2;
+      } else if (!in0) {
+        a = v1; b = v2; c = v0; da = d1; db = d2; dc = d0;
+      } else {
+        a = v2; b = v0; c = v1; da = d2; db = d0; dc = d1;
+      }
+      const ac = lerpClipVertex(a, c, da / (da - dc));
+      const bc = lerpClipVertex(b, c, db / (db - dc));
+      pushTri(a, b, bc);
+      pushTri(a, bc, ac);
+    }
+  }
+
+  if (nonIndexed !== sourceGeo) nonIndexed.dispose();
+  if (outPos.length === 0) return null;
+
+  const clipped = new THREE.BufferGeometry();
+  clipped.setAttribute('position', new THREE.Float32BufferAttribute(outPos, 3));
+  clipped.setAttribute('normal', new THREE.Float32BufferAttribute(outNorm, 3));
+  if (hasUv) {
+    clipped.setAttribute('uv', new THREE.Float32BufferAttribute(outUv, 2));
+  }
+  return clipped;
+}
+
+function buildBrokenLinearShip(
+  sourceModel: THREE.Group,
+  spanLength: number,
+  spanWidth: number,
+  charMat: THREE.MeshStandardMaterial,
+  smokeMat: THREE.MeshBasicMaterial,
+  extraDisposables: Array<{ dispose: () => void }>
+): { brokenGroup: THREE.Group; smokePuffs: THREE.Mesh[] } {
+  const brokenGroup = new THREE.Group();
+  const bowPivot = new THREE.Group();
+  const sternPivot = new THREE.Group();
+
+  sourceModel.updateMatrixWorld(true);
+
+  const collectedMeshes: Array<{ mesh: THREE.Mesh; matrix: THREE.Matrix4 }> = [];
+  sourceModel.traverse((obj) => {
+    const mesh = obj as THREE.Mesh;
+    if (mesh.isMesh && mesh.geometry) {
+      collectedMeshes.push({ mesh, matrix: mesh.matrixWorld.clone() });
+    }
+  });
+
+  // Slice every mesh of the original ship cleanly at x = 0 into bow (+X) and stern (-X)
+  for (const { mesh, matrix } of collectedMeshes) {
+    const bowGeo = clipGeometryAtLocalX(mesh.geometry, matrix, 0, true);
+    if (bowGeo) {
+      const bowMesh = new THREE.Mesh(bowGeo, mesh.material);
+      bowMesh.castShadow = true;
+      bowMesh.receiveShadow = true;
+      bowPivot.add(bowMesh);
+    }
+    const sternGeo = clipGeometryAtLocalX(mesh.geometry, matrix, 0, false);
+    if (sternGeo) {
+      const sternMesh = new THREE.Mesh(sternGeo, mesh.material);
+      sternMesh.castShadow = true;
+      sternMesh.receiveShadow = true;
+      sternPivot.add(sternMesh);
+    }
+  }
+
+  for (const { mesh } of collectedMeshes) {
+    mesh.geometry.dispose();
+  }
+
+  // Dark charred bulkhead fracture caps at the inner break faces so neither half looks hollow
+  const capWidth = Math.min(0.58, spanWidth * 0.58);
+  const capGeo = new THREE.BoxGeometry(0.055, 0.22, capWidth);
+  const bowCap = new THREE.Mesh(capGeo, charMat);
+  bowCap.position.set(0.025, 0.08, 0);
+  bowPivot.add(bowCap);
+
+  const sternCap = new THREE.Mesh(capGeo.clone(), charMat);
+  sternCap.position.set(-0.025, 0.08, 0);
+  sternPivot.add(sternCap);
+
+  // Subtle V-fracture pose: small center gap + opposing pitch (~9-10 deg) & roll (~5.5 deg)
+  const gap = 0.032;
+  bowPivot.position.set(gap, -0.02, 0);
+  bowPivot.rotation.set(0.095, 0.025, 0.155);
+
+  sternPivot.position.set(-gap, -0.025, 0);
+  sternPivot.rotation.set(-0.105, -0.025, -0.165);
+
+  brokenGroup.add(bowPivot, sternPivot);
+
+  // Strict cell-bounds check after tilting so neither broken half ever overflows neighbor cells
+  brokenGroup.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(brokenGroup);
+  const size = new THREE.Vector3();
+  const center = new THREE.Vector3();
+  box.getSize(size);
+  box.getCenter(center);
+
+  const maxLen = spanLength * 0.94;
+  const maxBeam = spanWidth * 0.84;
+  let clampScale = 1.0;
+  if (size.x > maxLen && size.x > 0.001) {
+    clampScale = Math.min(clampScale, maxLen / size.x);
+  }
+  if (size.z > maxBeam && size.z > 0.001) {
+    clampScale = Math.min(clampScale, maxBeam / size.z);
+  }
+  if (clampScale < 1.0) {
+    brokenGroup.scale.setScalar(clampScale);
+  }
+  brokenGroup.position.set(-center.x * clampScale, 0, -center.z * clampScale);
+
+  // Minimal low dark smoke wisps rising softly from the center fracture seam (no flames!)
+  const smokePuffs: THREE.Mesh[] = [];
+  const puffGeo = new THREE.SphereGeometry(0.085, 8, 6);
+  extraDisposables.push(puffGeo);
+  for (let i = 0; i < 2; i += 1) {
+    const puff = new THREE.Mesh(puffGeo, smokeMat);
+    puff.position.set((i - 0.5) * 0.06, 0.16 + i * 0.12, 0);
+    brokenGroup.add(puff);
+    smokePuffs.push(puff);
+  }
+
+  return { brokenGroup, smokePuffs };
 }
 
 // ---------------------------------------------------------------------------
@@ -904,46 +1169,46 @@ interface ShipPalette {
 }
 
 function createShipPalette(isSunk: boolean): ShipPalette {
-  const hullColor = isSunk ? 0x242931 : 0x455568;
-  const superColor = isSunk ? 0x313740 : 0x90a3b7;
-  const darkColor = isSunk ? 0x181c22 : 0x232f3d;
-  const subColor = isSunk ? 0x161a20 : 0x202b36;
+  const hullColor = isSunk ? 0x1e232a : 0x455568;
+  const superColor = isSunk ? 0x262c34 : 0x90a3b7;
+  const darkColor = isSunk ? 0x13171d : 0x232f3d;
+  const subColor = isSunk ? 0x14181e : 0x202b36;
 
   return {
     hull: new THREE.MeshStandardMaterial({
       color: hullColor,
-      roughness: isSunk ? 0.88 : 0.34,
-      metalness: isSunk ? 0.22 : 0.68
+      roughness: isSunk ? 0.92 : 0.34,
+      metalness: isSunk ? 0.18 : 0.68
     }),
     superstructure: new THREE.MeshStandardMaterial({
       color: superColor,
-      roughness: isSunk ? 0.85 : 0.36,
-      metalness: isSunk ? 0.2 : 0.56
+      roughness: isSunk ? 0.9 : 0.36,
+      metalness: isSunk ? 0.16 : 0.56
     }),
     darkSteel: new THREE.MeshStandardMaterial({
       color: darkColor,
-      roughness: 0.44,
-      metalness: 0.74
+      roughness: isSunk ? 0.9 : 0.44,
+      metalness: isSunk ? 0.2 : 0.74
     }),
     subHull: new THREE.MeshStandardMaterial({
       color: subColor,
-      roughness: 0.48,
-      metalness: 0.55
+      roughness: isSunk ? 0.9 : 0.48,
+      metalness: isSunk ? 0.18 : 0.55
     }),
     waterline: new THREE.MeshStandardMaterial({
-      color: isSunk ? 0x381d1d : 0x922323,
-      roughness: 0.52,
-      metalness: 0.28
+      color: isSunk ? 0x2b1718 : 0x922323,
+      roughness: isSunk ? 0.88 : 0.52,
+      metalness: isSunk ? 0.12 : 0.28
     }),
     accentTrim: new THREE.MeshStandardMaterial({
-      color: isSunk ? 0x4b5563 : 0xd8a84e,
-      roughness: 0.28,
-      metalness: 0.85
+      color: isSunk ? 0x3b424c : 0xd8a84e,
+      roughness: isSunk ? 0.82 : 0.28,
+      metalness: isSunk ? 0.25 : 0.85
     }),
     jetBody: new THREE.MeshStandardMaterial({
-      color: 0xc2d0e0,
-      roughness: 0.32,
-      metalness: 0.68
+      color: isSunk ? 0x333a44 : 0xc2d0e0,
+      roughness: isSunk ? 0.85 : 0.32,
+      metalness: isSunk ? 0.2 : 0.68
     }),
     windowGlow: new THREE.MeshStandardMaterial({
       color: 0x0b1420,
@@ -982,6 +1247,20 @@ export function createShipInstance3D(
   const turrets: TurretRig3D[] = [];
   const radars: THREE.Object3D[] = [];
   const palette = createShipPalette(isSunk);
+  let sunkSmokePuffs: THREE.Mesh[] = [];
+
+  const charMat = new THREE.MeshStandardMaterial({
+    color: 0x121417,
+    roughness: 0.96,
+    metalness: 0.08
+  });
+  const sunkSmokeMat = new THREE.MeshBasicMaterial({
+    color: 0x1c222a,
+    transparent: true,
+    opacity: 0.38,
+    depthWrite: false
+  });
+  palette.extraDisposables.push(charMat, sunkSmokeMat);
 
   const halfL = Math.max(0.75, ship.length * 0.46);
   const glbTemplate = glbTemplateCache.get(shipClass);
@@ -1006,20 +1285,31 @@ export function createShipInstance3D(
   if (isNonLinear2D) {
     // Cohesive, connected 3D multi-hull naval vessel for 2D commander shapes
     // (L-Cruiser, 2x2 Fortress, T-Carrier, Cross-Flagship, Z-Corsair, S-Carrier, U-Command)
+    // When sunk, splits cleanly between primary segments into two gently tilted halves!
     modelGroup = new THREE.Group();
+    const halfAGroup = new THREE.Group();
+    const halfBGroup = new THREE.Group();
+    const splitAlongX = spanX >= spanY;
+    const isCellInHalfA = (c: { x: number; y: number }): boolean =>
+      splitAlongX ? c.x + 0.5 < centerGridX : c.y + 0.5 < centerGridY;
+
+    if (isSunk) {
+      modelGroup.add(halfAGroup, halfBGroup);
+    }
+
     const deckTex = createWarshipDeckTexture(shipClass !== 'CVN');
     palette.extraDisposables.push(deckTex);
     const deckMat = new THREE.MeshStandardMaterial({
       map: deckTex,
-      roughness: 0.62,
-      metalness: 0.35,
-      color: isSunk ? 0x3b424c : 0xdbe3ec
+      roughness: isSunk ? 0.9 : 0.62,
+      metalness: isSunk ? 0.16 : 0.35,
+      color: isSunk ? 0x262c34 : 0xdbe3ec
     });
     palette.extraDisposables.push(deckMat);
 
     const lifeboatMat = new THREE.MeshStandardMaterial({
-      color: isSunk ? 0x475569 : 0xe2e8f0,
-      roughness: 0.45,
+      color: isSunk ? 0x333c47 : 0xe2e8f0,
+      roughness: isSunk ? 0.85 : 0.45,
       metalness: 0.15
     });
     palette.extraDisposables.push(lifeboatMat);
@@ -1027,7 +1317,6 @@ export function createShipInstance3D(
     const cellSet = new Set(ship.cells.map((c) => `${c.x},${c.y}`));
     const hasNeighbor = (x: number, y: number) => cellSet.has(`${x},${y}`);
 
-    // Find central/most-connected cell for the main command bridge island
     let bridgeCellIdx = 0;
     let bestNeighborCount = -1;
     for (let i = 0; i < ship.cells.length; i += 1) {
@@ -1055,6 +1344,7 @@ export function createShipInstance3D(
 
     for (let idx = 0; idx < ship.cells.length; idx += 1) {
       const c = ship.cells[idx]!;
+      const targetParent = isSunk ? (isCellInHalfA(c) ? halfAGroup : halfBGroup) : modelGroup;
       const lx = c.x + 0.5 - centerGridX;
       const lz = c.y + 0.5 - centerGridY;
 
@@ -1064,47 +1354,44 @@ export function createShipInstance3D(
       const up = hasNeighbor(c.x, c.y - 1);
       const neighborCount = (right ? 1 : 0) + (left ? 1 : 0) + (down ? 1 : 0) + (up ? 1 : 0);
 
-      // Armored hull section + crimson waterline + textured steel deck
       const hullBlock = new THREE.Mesh(coreHullGeo, palette.hull);
       hullBlock.position.set(lx, 0.08, lz);
       hullBlock.castShadow = true;
       hullBlock.receiveShadow = true;
-      modelGroup.add(hullBlock);
+      targetParent.add(hullBlock);
 
       const waterline = new THREE.Mesh(coreWaterlineGeo, palette.waterline);
       waterline.position.set(lx, -0.02, lz);
-      modelGroup.add(waterline);
+      targetParent.add(waterline);
 
       const deck = new THREE.Mesh(coreDeckGeo, deckMat);
       deck.position.set(lx, 0.21, lz);
       deck.receiveShadow = true;
-      modelGroup.add(deck);
+      targetParent.add(deck);
 
-      // Seamless armored bridge-connectors to right (+X) and down (+Z) neighbors
-      if (right) {
+      if (right && (!isSunk || isCellInHalfA(c) === isCellInHalfA({ x: c.x + 1, y: c.y }))) {
         const cx = new THREE.Mesh(connXGeo, palette.hull);
         cx.position.set(lx + 0.5, 0.08, lz);
         cx.castShadow = true;
         cx.receiveShadow = true;
-        modelGroup.add(cx);
+        targetParent.add(cx);
 
         const cdx = new THREE.Mesh(connXDeckGeo, deckMat);
         cdx.position.set(lx + 0.5, 0.21, lz);
-        modelGroup.add(cdx);
+        targetParent.add(cdx);
       }
-      if (down) {
+      if (down && (!isSunk || isCellInHalfA(c) === isCellInHalfA({ x: c.x, y: c.y + 1 }))) {
         const cz = new THREE.Mesh(connZGeo, palette.hull);
         cz.position.set(lx, 0.08, lz + 0.5);
         cz.castShadow = true;
         cz.receiveShadow = true;
-        modelGroup.add(cz);
+        targetParent.add(cz);
 
         const cdz = new THREE.Mesh(connZDeckGeo, deckMat);
         cdz.position.set(lx, 0.21, lz + 0.5);
-        modelGroup.add(cdz);
+        targetParent.add(cdz);
       }
 
-      // Tapered armored bow/prow on terminal ends (strictly inside own cell bounds)
       if (neighborCount === 1) {
         const prow = new THREE.Mesh(prowGeo, palette.hull);
         prow.scale.set(0.82, 0.68, 0.82);
@@ -1122,10 +1409,9 @@ export function createShipInstance3D(
           prow.position.set(lx, 0.09, lz - 0.41);
         }
         prow.castShadow = true;
-        modelGroup.add(prow);
+        targetParent.add(prow);
       }
 
-      // Central tiered command island, funnel, lifeboats & rotating radar mast
       if (idx === bridgeCellIdx) {
         const lowerSuper = new THREE.Mesh(
           new THREE.BoxGeometry(0.56, 0.18, 0.56),
@@ -1133,7 +1419,7 @@ export function createShipInstance3D(
         );
         lowerSuper.position.set(lx, 0.31, lz);
         lowerSuper.castShadow = true;
-        modelGroup.add(lowerSuper);
+        targetParent.add(lowerSuper);
 
         const upperBridge = new THREE.Mesh(
           new THREE.BoxGeometry(0.38, 0.17, 0.38),
@@ -1141,47 +1427,43 @@ export function createShipInstance3D(
         );
         upperBridge.position.set(lx, 0.48, lz);
         upperBridge.castShadow = true;
-        modelGroup.add(upperBridge);
+        targetParent.add(upperBridge);
 
         const bridgeWin = new THREE.Mesh(
           new THREE.BoxGeometry(0.4, 0.055, 0.24),
           palette.windowGlow
         );
         bridgeWin.position.set(lx, 0.5, lz);
-        modelGroup.add(bridgeWin);
+        targetParent.add(bridgeWin);
 
-        // Twin angled smokestack funnel
         const funnel = new THREE.Mesh(
           new THREE.CylinderGeometry(0.06, 0.085, 0.24, 8),
           palette.darkSteel
         );
         funnel.position.set(lx - 0.14, 0.44, lz + 0.14);
         funnel.castShadow = true;
-        modelGroup.add(funnel);
+        targetParent.add(funnel);
 
-        // Radar mast + rotating scanner bar
         const mast = new THREE.Mesh(
           new THREE.CylinderGeometry(0.02, 0.032, 0.34, 6),
           palette.darkSteel
         );
         mast.position.set(lx + 0.06, 0.72, lz - 0.04);
-        modelGroup.add(mast);
+        targetParent.add(mast);
 
         const radarPivot = new THREE.Group();
         radarPivot.position.set(lx + 0.06, 0.86, lz - 0.04);
         radarPivot.add(new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.045, 0.26), palette.accentTrim));
-        modelGroup.add(radarPivot);
+        targetParent.add(radarPivot);
         radars.push(radarPivot);
 
-        // Side lifeboats
         for (const side of [-0.34, 0.34]) {
           const boat = new THREE.Mesh(new THREE.CapsuleGeometry(0.04, 0.14, 4, 6), lifeboatMat);
           boat.rotation.z = Math.PI * 0.5;
           boat.position.set(lx, 0.26, lz + side);
-          modelGroup.add(boat);
+          targetParent.add(boat);
         }
       } else if (neighborCount === 1 || idx === (bridgeCellIdx + 1) % ship.cells.length) {
-        // Multi-barrel naval gun turrets on wing/bow hardpoints
         const restYaw = left ? 0 : right ? Math.PI : up ? -Math.PI * 0.5 : Math.PI * 0.5;
         const tRig = createTurretRig(
           0.74,
@@ -1192,16 +1474,33 @@ export function createShipInstance3D(
           restYaw
         );
         tRig.pivot.position.set(lx, 0.23, lz);
-        modelGroup.add(tRig.pivot);
+        targetParent.add(tRig.pivot);
         turrets.push(tRig);
       } else {
-        // Secondary deck detail: AA mount / helipad / cargo deck
         const mount = new THREE.Mesh(
           new THREE.CylinderGeometry(0.14, 0.17, 0.09, 8),
           palette.darkSteel
         );
         mount.position.set(lx, 0.26, lz);
-        modelGroup.add(mount);
+        targetParent.add(mount);
+      }
+    }
+
+    if (isSunk) {
+      if (splitAlongX) {
+        halfAGroup.rotation.set(0.08, 0, -0.13);
+        halfBGroup.rotation.set(-0.085, 0, 0.135);
+      } else {
+        halfAGroup.rotation.set(0.13, 0, 0.08);
+        halfBGroup.rotation.set(-0.135, 0, -0.085);
+      }
+      const puffGeo = new THREE.SphereGeometry(0.085, 8, 6);
+      palette.extraDisposables.push(puffGeo);
+      for (let i = 0; i < 2; i += 1) {
+        const puff = new THREE.Mesh(puffGeo, sunkSmokeMat);
+        puff.position.set((i - 0.5) * 0.06, 0.18 + i * 0.12, 0);
+        modelGroup.add(puff);
+        sunkSmokePuffs.push(puff);
       }
     }
   } else if (glbTemplate) {
@@ -1262,6 +1561,21 @@ export function createShipInstance3D(
       const scaleY = Math.min(1.12, Math.max(0.75, (scaleX + scaleZ) * 0.5));
       modelGroup.scale.set(scaleX, scaleY, scaleZ);
       modelGroup.position.set(-bCenter.x * scaleX, 0, -bCenter.z * scaleZ);
+    }
+
+    // When sunk, split the exact original 3D ship cleanly down the middle into 2 tilted halves!
+    if (isSunk && spanLength >= 2) {
+      bobGroup.remove(modelGroup);
+      const { brokenGroup, smokePuffs } = buildBrokenLinearShip(
+        modelGroup,
+        spanLength,
+        spanWidth,
+        charMat,
+        sunkSmokeMat,
+        palette.extraDisposables
+      );
+      bobGroup.add(brokenGroup);
+      sunkSmokePuffs = smokePuffs;
     }
   }
 
@@ -1440,6 +1754,7 @@ export function createShipInstance3D(
     shieldMesh,
     ecmRing,
     wakeGroup,
+    sunkSmokePuffs,
     phaseOffset: seed * Math.PI * 2,
     listDirection: seed > 0.5 ? 1 : -1,
     isSunk,
@@ -1470,10 +1785,21 @@ export function updateShipInstance3D(
   if (inst.isSunk) {
     inst.sunkProgress = Math.min(1, inst.sunkProgress + dtSec * 0.95);
     const ease = 1 - Math.pow(1 - inst.sunkProgress, 3);
-    // Low-in-water wreck posture with subtle realistic list so full 3D ship remains clearly recognizable
-    inst.bobGroup.position.y = wave.y * 0.28 - ease * 0.13;
-    inst.bobGroup.rotation.x = inst.listDirection * ease * 0.22 + Math.sin(timeSec * 0.8 + inst.phaseOffset) * 0.02;
-    inst.bobGroup.rotation.z = -ease * 0.09 + Math.cos(timeSec * 0.65 + inst.phaseOffset) * 0.015;
+    // Low-in-water broken wreck posture (individual halves already carry their V-fracture pitch/roll)
+    inst.bobGroup.position.y = wave.y * 0.22 - ease * 0.11;
+    inst.bobGroup.rotation.x = inst.listDirection * ease * 0.09 + Math.sin(timeSec * 0.75 + inst.phaseOffset) * 0.015;
+    inst.bobGroup.rotation.z = Math.cos(timeSec * 0.6 + inst.phaseOffset) * 0.012;
+
+    if (inst.sunkSmokePuffs) {
+      for (let i = 0; i < inst.sunkSmokePuffs.length; i += 1) {
+        const puff = inst.sunkSmokePuffs[i]!;
+        const cycle = (timeSec * 0.34 + inst.phaseOffset + i * 0.5) % 1;
+        puff.position.y = 0.14 + cycle * 0.34;
+        puff.position.x = Math.sin(timeSec * 1.4 + inst.phaseOffset + i) * 0.05;
+        const sc = 0.55 + cycle * 0.85;
+        puff.scale.setScalar(sc);
+      }
+    }
   } else {
     inst.bobGroup.position.y = wave.y + Math.sin(timeSec * 1.4 + inst.phaseOffset) * 0.012;
     // Transform world wave slopes into local ship roll (rotation.x) & pitch (rotation.z)
