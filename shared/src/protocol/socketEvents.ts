@@ -37,6 +37,8 @@ export type AckResponse<T = undefined> =
   | { ok: false; code: ErrorCode; message: string; i18nKey?: string; i18nParams?: I18nParams };
 
 export interface LobbyConfigUpdatePayload {
+  visibility?: RoomVisibility;
+  password?: string;
   modeId?: GameModeId;
   boardWidth?: number;
   boardHeight?: number;

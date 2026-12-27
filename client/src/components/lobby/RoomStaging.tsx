@@ -332,6 +332,28 @@ export function RoomStaging({
 
           <div className="cic-form">
             <div className="form-group">
+              <span className="cic-label">{t('lobby.visibility')}</span>
+              <div className="segmented-control cols-2">
+                <button
+                  type="button"
+                  disabled={!isHost}
+                  className={`seg-btn ${room.visibility === 'public' ? 'is-active' : ''}`}
+                  onClick={() => onUpdateConfig({ visibility: 'public' })}
+                >
+                  {t('lobby.publicOption')}
+                </button>
+                <button
+                  type="button"
+                  disabled={!isHost}
+                  className={`seg-btn ${room.visibility === 'private' ? 'is-active' : ''}`}
+                  onClick={() => onUpdateConfig({ visibility: 'private' })}
+                >
+                  {t('lobby.privateOption')}
+                </button>
+              </div>
+            </div>
+
+            <div className="form-group">
               <span className="cic-label">{t('staging.modeLabel')}</span>
               <div className="chip-row">
                 {GAME_MODE_IDS.map((id) => (
@@ -347,6 +369,31 @@ export function RoomStaging({
                 ))}
               </div>
             </div>
+
+            {(room.modeConfig.modeId === 'battle_royale' ||
+              room.modeConfig.modeId === 'custom') && (
+              <div className="form-group">
+                <span className="cic-label">
+                  {t('lobby.maxPlayers', { count: room.modeConfig.maxPlayers })}
+                </span>
+                <div className="chip-row">
+                  {(room.modeConfig.modeId === 'battle_royale'
+                    ? [3, 4, 5, 6]
+                    : [2, 3, 4, 5, 6]
+                  ).map((cnt) => (
+                    <button
+                      key={cnt}
+                      type="button"
+                      disabled={!isHost || cnt < room.players.length}
+                      className={`chip-btn ${room.modeConfig.maxPlayers === cnt ? 'is-active' : ''}`}
+                      onClick={() => onUpdateConfig({ maxPlayers: cnt })}
+                    >
+                      {cnt}P
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
 
             {room.modeConfig.modeId === 'custom' && (
               <div className="form-group">

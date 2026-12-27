@@ -96,8 +96,8 @@ export function CicShell({
   };
 
   return (
-    <div className={`cic-app ${isBattleMode ? 'is-battle-mode' : 'is-menu-mode'}`}>
-      {showMenuBackdrop && <MenuOceanBackdrop />}
+    <div className={`cic-app ${isBattleMode ? 'is-battle-mode' : 'is-menu-mode'} ${phase === null ? 'is-home-screen' : ''}`}>
+      {showMenuBackdrop && <MenuOceanBackdrop heroMode={phase === null} />}
 
       <header className={`cic-topbar ${isBattleMode ? 'is-compact' : ''}`}>
         <div className="cic-brand">
@@ -269,17 +269,18 @@ export function CicShell({
             </span>
           )}
 
-          {phase && !isBattleMode && (
-            <span className="nav-meta-chip">{t(`phase.${phase}` as TranslationKey)}</span>
-          )}
-
           {viewerRole === 'spectator' && (
             <span className="nav-meta-chip">{t('header.spectator')}</span>
           )}
 
           {roomCode && onLeaveRoom && (
-            <button type="button" className="cic-btn cic-btn-ghost cic-btn-sm" onClick={onLeaveRoom}>
-              {t('header.leave')}
+            <button
+              type="button"
+              className="cic-btn cic-btn-leave cic-btn-sm"
+              onClick={onLeaveRoom}
+            >
+              <span className="cic-leave-icon" aria-hidden="true">↪</span>
+              <span>{t('header.leave')}</span>
             </button>
           )}
         </div>

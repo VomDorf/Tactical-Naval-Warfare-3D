@@ -911,6 +911,14 @@ export class GameRoom {
       };
     }
 
+    if (updates.visibility === 'public' || updates.visibility === 'private') {
+      this.state.visibility = updates.visibility;
+    }
+    if (typeof updates.password === 'string') {
+      const trimmedPw = updates.password.trim().slice(0, 32);
+      this.state.password = trimmedPw.length > 0 ? trimmedPw : null;
+    }
+
     const targetModeId = updates.modeId ?? this.state.modeConfig.modeId;
     const modeChanged = targetModeId !== this.state.modeConfig.modeId;
     const strategy = getGameModeStrategy(targetModeId);

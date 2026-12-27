@@ -715,5 +715,16 @@ export const en: Record<TranslationKey, string> = {
   'battle.turnSubShared': 'Shared Arena · Select target',
   'battle.turnSubOwnDefend': 'Your fleet is under fire · {name}',
   'battle.boardLegendOwn': 'Your Board (Burgundy)',
-  'battle.boardLegendEnemy': 'Enemy Board: {name}'
+  'battle.boardLegendEnemy': 'Enemy Board: {name}',
+
+  // Epic Home Screen & Streamlined Lobby
+  'home.kicker': 'NAVAL COMMAND BRIDGE · REAL-TIME SEA COMBAT',
+  'home.titleMain': 'TACTICAL NAVAL WARFARE',
+  'home.subtitle': 'Command your 3D fleet in 1v1, 2v2 Flank Attack, or Battle Royale — configure all rules live inside your lobby.',
+  'home.createLobbyBtn': 'CREATE LOBBY',
+  'home.createLobbySub': '1 click · Configure mode, rules & bots live in lobby',
+  'home.joinSectionTitle': 'JOIN LOBBY',
+  'home.openLobbiesToggle': 'Open Lobbies ({count})',
+  'home.hideLobbies': 'Hide',
+  'home.noOpenLobbies': 'No public lobbies open right now — create a new one in one click!'
 };

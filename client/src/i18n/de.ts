@@ -713,7 +713,18 @@ export const de = {
   'battle.turnSubShared': 'Gemeinsame Arena · Ziel wählen',
   'battle.turnSubOwnDefend': 'Deine Flotte wird beschossen · {name}',
   'battle.boardLegendOwn': 'Dein Board (Weinrot)',
-  'battle.boardLegendEnemy': 'Gegner-Board: {name}'
+  'battle.boardLegendEnemy': 'Gegner-Board: {name}',
+
+  // Epic Home Screen & Streamlined Lobby
+  'home.kicker': 'MARINE-KOMMANDOBRÜCKE · ECHTZEIT-SEEGEFECHT',
+  'home.titleMain': 'TACTICAL NAVAL WARFARE',
+  'home.subtitle': 'Kommandiere deine 3D-Flotte im 1v1, 2v2-Flankenangriff oder Battle Royale — alle Regeln stellst du direkt in deiner Lobby ein.',
+  'home.createLobbyBtn': 'LOBBY ERSTELLEN',
+  'home.createLobbySub': '1 Klick · Regeln, Modus & Bots live in der Lobby wählen',
+  'home.joinSectionTitle': 'LOBBY BEITRETEN',
+  'home.openLobbiesToggle': 'Offene Lobbys ({count})',
+  'home.hideLobbies': 'Ausblenden',
+  'home.noOpenLobbies': 'Aktuell keine öffentlichen Lobbys offen — erstelle einfach direkt eine neue!'
 } as const;
 
 export type TranslationKey = keyof typeof de;

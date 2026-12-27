@@ -2794,3 +2794,353 @@ body {
   line-height: 1.45;
   color: #94a3b8;
 }
+
+
+/* ==========================================================================
+   CRIMSON HEADER LEAVE BUTTON (NORMAL & HOVER)
+   ========================================================================== */
+.cic-btn-leave {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: #3a1219;
+  border: 1px solid #991b1b;
+  color: #fca5a5;
+  font-weight: 700;
+  transition: background 175ms ease, border-color 175ms ease, color 175ms ease, transform 100ms ease, box-shadow 175ms ease;
+}
+
+.cic-btn-leave:hover:not(:disabled) {
+  background: #dc2626;
+  border-color: #f87171;
+  color: #ffffff;
+  box-shadow: 0 2px 12px rgba(220, 38, 38, 0.45);
+}
+
+.cic-btn-leave:active:not(:disabled) {
+  transform: translateY(1px);
+  background: #b91c1c;
+}
+
+.cic-leave-icon {
+  font-size: 13px;
+  line-height: 1;
+}
+
+/* ==========================================================================
+   EPIC AAA 3D HOME TITLE SCREEN (SOLID MARINE-STEEL & BRASS, NO GLASSMORPHISM)
+   ========================================================================== */
+.menu-ocean-backdrop.is-hero-mode .menu-ocean-vignette {
+  background:
+    linear-gradient(
+      96deg,
+      rgba(6, 12, 20, 0.9) 0%,
+      rgba(6, 12, 20, 0.68) 32%,
+      rgba(6, 12, 20, 0.16) 58%,
+      rgba(6, 12, 20, 0.04) 100%
+    ),
+    linear-gradient(
+      180deg,
+      rgba(6, 12, 20, 0.52) 0%,
+      rgba(6, 12, 20, 0) 22%,
+      rgba(6, 12, 20, 0) 78%,
+      rgba(6, 12, 20, 0.65) 100%
+    );
+}
+
+.cic-app.is-home-screen .cic-main {
+  display: flex;
+  align-items: center;
+  min-height: calc(100vh - 64px);
+  padding: 20px clamp(20px, 4.5vw, 68px) 32px;
+  max-width: none;
+}
+
+.hero-home-shell {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+}
+
+.hero-home-column {
+  width: min(510px, 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+.hero-title-block {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.hero-kicker {
+  font-family: var(--font-num, monospace);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: #cfa24a;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.75);
+}
+
+.hero-title-heading {
+  margin: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.hero-title-main {
+  font-size: clamp(32px, 4.2vw, 48px);
+  font-weight: 900;
+  line-height: 1.02;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #f3f6fa;
+  text-shadow: 0 4px 20px rgba(0, 0, 0, 0.82), 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+
+.hero-title-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 9px;
+  margin-top: 4px;
+  border-radius: 3px;
+  background: #cfa24a;
+  border: 1px solid #f0d084;
+  color: #0e1620;
+  font-family: var(--font-num, monospace);
+  font-size: 14px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55);
+}
+
+.hero-brass-rule {
+  width: 96px;
+  height: 3px;
+  background: linear-gradient(90deg, #cfa24a 0%, rgba(207, 162, 74, 0.2) 100%);
+}
+
+.hero-subtitle {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: #cbd5e1;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.85);
+  max-width: 460px;
+}
+
+.hero-command-dock {
+  background: linear-gradient(180deg, #15202d 0%, #0f1722 100%);
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  border-top: 2px solid #cfa24a;
+  border-radius: 6px;
+  padding: 18px;
+  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.68), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.hero-identity-row {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.hero-callsign-wrap {
+  flex: 1;
+  min-width: 210px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.hero-callsign-input-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.hero-callsign-input {
+  flex: 1;
+  min-width: 0;
+  background: #0a1018;
+  border-color: rgba(148, 163, 184, 0.3);
+}
+
+.hero-lb-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  white-space: nowrap;
+}
+
+.hero-create-cta {
+  width: 100%;
+  padding: 15px 18px;
+  border-radius: 5px;
+  border: 1px solid #f0d084;
+  background: linear-gradient(180deg, #dfb55e 0%, #b8872f 100%);
+  color: #0c141d;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 248, 220, 0.55);
+  transition: filter 160ms ease, transform 110ms ease, box-shadow 160ms ease;
+}
+
+.hero-create-cta:hover:not(:disabled) {
+  filter: brightness(1.08);
+  box-shadow: 0 10px 28px rgba(207, 162, 74, 0.32), 0 6px 18px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 250, 230, 0.72);
+  transform: translateY(-1px);
+}
+
+.hero-create-cta:active:not(:disabled) {
+  transform: translateY(1px);
+  filter: brightness(0.98);
+}
+
+.hero-create-cta:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.hero-create-cta-main {
+  font-size: 16px;
+  font-weight: 900;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.hero-create-cta-sub {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: rgba(12, 20, 29, 0.82);
+}
+
+.hero-join-block {
+  padding-top: 14px;
+  border-top: 1px solid rgba(148, 163, 184, 0.18);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.hero-join-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.hero-open-lobbies-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 4px;
+  background: #1b2838;
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  color: #cbd5e1;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.hero-open-lobbies-toggle:hover,
+.hero-open-lobbies-toggle.is-open {
+  background: #24354a;
+  border-color: #cfa24a;
+  color: #f8fafc;
+}
+
+.hero-toggle-caret {
+  font-size: 9px;
+  opacity: 0.8;
+}
+
+.hero-join-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.hero-join-inputs {
+  display: grid;
+  grid-template-columns: 92px 1fr auto;
+  gap: 8px;
+}
+
+.hero-code-input {
+  text-align: center;
+  font-family: var(--font-num, monospace);
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  background: #0a1018;
+}
+
+.hero-pw-input {
+  min-width: 0;
+  background: #0a1018;
+}
+
+.hero-join-submit {
+  white-space: nowrap;
+}
+
+.hero-spectator-check {
+  font-size: 12px;
+  color: #94a3b8;
+}
+
+.hero-open-lobbies-drawer {
+  margin-top: 4px;
+  padding: 10px;
+  border-radius: 5px;
+  background: #0b121b;
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.hero-drawer-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.hero-drawer-empty {
+  padding: 12px 6px;
+  text-align: center;
+  font-size: 12.5px;
+  color: #94a3b8;
+}
+
+.hero-room-table {
+  max-height: 220px;
+  overflow: auto;
+}
+
+@media (max-width: 640px) {
+  .hero-join-inputs {
+    grid-template-columns: 84px 1fr;
+  }
+  .hero-join-submit {
+    grid-column: 1 / -1;
+  }
+}
