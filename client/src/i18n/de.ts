@@ -780,7 +780,17 @@ export const de = {
   'tooltip.crates':
     'Lässt regelmäßig Versorgungskisten auf dem Meer erscheinen, die bei Beschuss Bonus-Energie oder einen Extra-Schuss gewähren.',
   'tooltip.islands':
-    'Erzeugt unpassierbare Inseln als natürliche Hindernisse auf der Karte, auf denen weder Schiffe stehen noch Schüsse landen können.'
+    'Erzeugt unpassierbare Inseln als natürliche Hindernisse auf der Karte, auf denen weder Schiffe stehen noch Schüsse landen können.',
+
+  // One-Click Lobby Invite Link
+  'invite.copyBtn': 'Einladungslink kopieren',
+  'invite.copied': 'Link kopiert!',
+  'invite.title': 'Du wurdest in Lobby {code} eingeladen',
+  'invite.subtitlePrivate': 'Zugangsdaten sind bereits sicher übernommen — gib nur noch deinen Rufnamen ein.',
+  'invite.subtitlePublic': 'Gib einfach deinen Rufnamen ein und tritt der Lobby direkt bei.',
+  'invite.joinNowBtn': 'JETZT BEITRETEN',
+  'invite.dismiss': 'Andere Lobby wählen',
+  'invite.wrongPassword': 'Das Passwort im Einladungslink ist nicht mehr gültig. Bitte gib das aktuelle Passwort ein.'
 } as const;
 
 export type TranslationKey = keyof typeof de;

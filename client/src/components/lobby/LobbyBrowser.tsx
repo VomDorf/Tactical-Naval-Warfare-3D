@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import {
   GAME_MODE_PRESETS,
   type ErrorCode,
@@ -9,6 +9,7 @@ import {
 import { soundEngine } from '../../audio/index.js';
 import { useI18n } from '../../i18n/LanguageContext.js';
 import type { TranslationKey } from '../../i18n/index.js';
+import type { PendingInvite } from '../../network/inviteLink.js';
 import { getPlayerTag } from '../../network/sessionToken.js';
 import { useArenaTheme } from '../../themes/arenaThemes.js';
 
@@ -17,6 +18,11 @@ export interface LobbyBrowserProps {
   onChangePlayerName: (name: string) => void;
   publicRooms: PublicRoomSummary[];
   busy: boolean;
+  pendingInvite?: PendingInvite | null;
+  prefilledJoinCode?: string | null;
+  onClearPrefilledJoinCode?: () => void;
+  onCancelInvite?: () => void;
+  onJoinFromInvite?: (invite: PendingInvite) => Promise<{ ok: boolean; code?: ErrorCode }>;
   onRefresh: () => void;
   onCreateRoom: (opts: Omit<RoomCreateOptions, 'playerName'>) => Promise<boolean>;
   onJoinRoom: (
@@ -30,6 +36,11 @@ export function LobbyBrowser({
   onChangePlayerName,
   publicRooms,
   busy,
+  pendingInvite = null,
+  prefilledJoinCode = null,
+  onClearPrefilledJoinCode,
+  onCancelInvite,
+  onJoinFromInvite,
   onRefresh,
   onCreateRoom,
   onJoinRoom,
@@ -52,6 +63,26 @@ export function LobbyBrowser({
     error: string | null;
   } | null>(null);
   const [modalPassword, setModalPassword] = useState('');
+
+  useEffect(() => {
+    if (!prefilledJoinCode) return;
+    setJoinCode(prefilledJoinCode.toUpperCase());
+    setJoinPassword('');
+    setPasswordModal({
+      roomCode: prefilledJoinCode.toUpperCase(),
+      asSpectator: false,
+      error: t('invite.wrongPassword')
+    });
+    setModalPassword('');
+    onClearPrefilledJoinCode?.();
+  }, [prefilledJoinCode, onClearPrefilledJoinCode, t]);
+
+  const handleInviteJoinSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!pendingInvite || !onJoinFromInvite) return;
+    soundEngine.uiClick();
+    await onJoinFromInvite(pendingInvite);
+  };
 
   const handleInstantCreateLobby = async () => {
     soundEngine.uiClick();
@@ -135,6 +166,77 @@ export function LobbyBrowser({
 
         {/* SOLID MARINE-STEEL COMMAND DOCK */}
         <section className="hero-command-dock">
+          {pendingInvite && onJoinFromInvite && (
+            <form onSubmit={handleInviteJoinSubmit} className="invite-welcome-card">
+              <div className="invite-welcome-head">
+                <span className="invite-welcome-icon" aria-hidden="true">
+                  <svg
+                    viewBox="0 0 16 16"
+                    width="15"
+                    height="15"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.9"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <path d="M6.8 9.2a3.2 3.2 0 0 0 4.5 0l2-2a3.2 3.2 0 0 0-4.5-4.5L7.6 3.9" />
+                    <path d="M9.2 6.8a3.2 3.2 0 0 0-4.5 0l-2 2a3.2 3.2 0 0 0 4.5 4.5l1.2-1.2" />
+                  </svg>
+                </span>
+                <div>
+                  <div className="invite-welcome-title">
+                    {t('invite.title', { code: pendingInvite.roomCode })}
+                  </div>
+                  <div className="invite-welcome-sub">
+                    {pendingInvite.password
+                      ? t('invite.subtitlePrivate')
+                      : t('invite.subtitlePublic')}
+                  </div>
+                </div>
+              </div>
+
+              <div className="invite-welcome-fields">
+                <label htmlFor="invite-callsign-input" className="cic-label">
+                  {t('lobby.callsignLabel')}
+                </label>
+                <input
+                  id="invite-callsign-input"
+                  type="text"
+                  autoFocus
+                  className="cic-input hero-callsign-input"
+                  maxLength={20}
+                  value={playerName}
+                  onChange={(e) => onChangePlayerName(e.target.value)}
+                  placeholder={t('lobby.callsignPlaceholder')}
+                />
+              </div>
+
+              <button
+                type="submit"
+                className="hero-create-cta invite-join-cta"
+                disabled={busy || playerName.trim().length < 2}
+              >
+                <span className="hero-create-cta-main">{t('invite.joinNowBtn')}</span>
+              </button>
+
+              {onCancelInvite && (
+                <button
+                  type="button"
+                  className="invite-dismiss-btn"
+                  onClick={() => {
+                    soundEngine.uiClick();
+                    onCancelInvite();
+                  }}
+                >
+                  {t('invite.dismiss')}
+                </button>
+              )}
+            </form>
+          )}
+
+          {!(pendingInvite && onJoinFromInvite) && (
+            <>
           {/* Compact Callsign + Player Tag + Leaderboard */}
           <div className="hero-identity-row">
             <div className="hero-callsign-wrap">
@@ -382,6 +484,8 @@ export function LobbyBrowser({
               </div>
             )}
           </div>
+            </>
+          )}
         </section>
       </div>
 

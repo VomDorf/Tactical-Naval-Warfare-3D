@@ -22,6 +22,7 @@ import type { ChatMessageDto, ChatScope } from '@schiffe/shared';
 import { soundEngine } from '../../audio/index.js';
 import { useI18n } from '../../i18n/LanguageContext.js';
 import type { TranslationKey } from '../../i18n/index.js';
+import { buildInviteUrl, copyTextToClipboard } from '../../network/inviteLink.js';
 import { ARENA_THEME_LIST } from '../../themes/arenaThemes.js';
 import { CombatLog } from '../battle/CombatLog.js';
 import { BotBadge } from '../common/BotBadge.js';
@@ -62,6 +63,7 @@ export function RoomStaging({
 }: RoomStagingProps) {
   const { t } = useI18n();
   const [copied, setCopied] = useState(false);
+  const [inviteCopied, setInviteCopied] = useState(false);
   const [pwCopied, setPwCopied] = useState(false);
   const [passwordDraft, setPasswordDraft] = useState<string>(room.lobbyPassword ?? '');
   const [infoCommanderId, setInfoCommanderId] = useState<CommanderId | null>(null);
@@ -80,13 +82,11 @@ export function RoomStaging({
   const copyPassword = async () => {
     const pw = (room.lobbyPassword ?? passwordDraft).trim();
     if (!pw) return;
-    try {
-      await navigator.clipboard.writeText(pw);
+    const ok = await copyTextToClipboard(pw);
+    if (ok) {
       soundEngine.uiClick();
       setPwCopied(true);
       window.setTimeout(() => setPwCopied(false), 1800);
-    } catch {
-      // Clipboard may be unavailable in non-HTTPS contexts
     }
   };
 
@@ -121,12 +121,24 @@ export function RoomStaging({
     hasEnoughPlayers && teamsBalanced && room.players.every((p) => p.ready || p.isHost);
 
   const copyCode = async () => {
-    try {
-      await navigator.clipboard.writeText(room.roomCode);
+    const ok = await copyTextToClipboard(room.roomCode);
+    if (ok) {
+      soundEngine.uiClick();
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1800);
-    } catch {
-      // Clipboard may be unavailable in non-HTTPS contexts
+    }
+  };
+
+  const canCopyInviteLink = !isPrivate || Boolean((room.lobbyPassword ?? passwordDraft).trim());
+
+  const copyInviteLink = async () => {
+    const pw = isPrivate ? (room.lobbyPassword ?? passwordDraft).trim() : null;
+    const url = buildInviteUrl(room.roomCode, pw);
+    const ok = await copyTextToClipboard(url);
+    if (ok) {
+      soundEngine.uiClick();
+      setInviteCopied(true);
+      window.setTimeout(() => setInviteCopied(false), 2000);
     }
   };
 
@@ -190,6 +202,47 @@ export function RoomStaging({
             <button type="button" className="cic-btn cic-btn-ghost cic-btn-sm" onClick={copyCode}>
               {copied ? t('staging.copied') : t('staging.copyCode')}
             </button>
+            {canCopyInviteLink && (
+              <button
+                type="button"
+                className={`cic-btn cic-btn-secondary cic-btn-sm invite-copy-btn ${inviteCopied ? 'is-copied' : ''}`}
+                onClick={() => {
+                  void copyInviteLink();
+                }}
+              >
+                {inviteCopied ? (
+                  <svg
+                    viewBox="0 0 16 16"
+                    width="14"
+                    height="14"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M3.2 8.5l3 3 6.6-6.6" />
+                  </svg>
+                ) : (
+                  <svg
+                    viewBox="0 0 16 16"
+                    width="14"
+                    height="14"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.8"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M6.8 9.2a3.2 3.2 0 0 0 4.5 0l2-2a3.2 3.2 0 0 0-4.5-4.5L7.6 3.9" />
+                    <path d="M9.2 6.8a3.2 3.2 0 0 0-4.5 0l-2 2a3.2 3.2 0 0 0 4.5 4.5l1.2-1.2" />
+                  </svg>
+                )}
+                <span>{inviteCopied ? t('invite.copied') : t('invite.copyBtn')}</span>
+              </button>
+            )}
             <span className="tag-inline is-accent">
               {t(`mode.${room.modeConfig.modeId}.label` as TranslationKey)} ·{' '}
               {room.modeConfig.boardWidth}×{room.modeConfig.boardHeight}

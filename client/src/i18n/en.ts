@@ -782,5 +782,15 @@ export const en: Record<TranslationKey, string> = {
   'tooltip.crates':
     'Periodically spawns supply crates on the water that grant bonus energy or an extra shot when hit.',
   'tooltip.islands':
-    'Generates impassable islands as natural terrain obstacles where ships cannot be placed and shells cannot land.'
+    'Generates impassable islands as natural terrain obstacles where ships cannot be placed and shells cannot land.',
+
+  // One-Click Lobby Invite Link
+  'invite.copyBtn': 'Copy Invite Link',
+  'invite.copied': 'Link copied!',
+  'invite.title': 'You were invited to lobby {code}',
+  'invite.subtitlePrivate': 'Access details are prefilled securely — just enter your callsign to join.',
+  'invite.subtitlePublic': 'Just enter your callsign and jump straight into the lobby.',
+  'invite.joinNowBtn': 'JOIN NOW',
+  'invite.dismiss': 'Choose a different lobby',
+  'invite.wrongPassword': 'The password in the invite link is no longer valid. Please enter the current password.'
 };

@@ -3349,3 +3349,94 @@ body {
   border-color: #38bdf8;
   background: rgba(14, 54, 86, 0.55);
 }
+
+/* ==========================================================================
+   ONE-CLICK LOBBY INVITE LINK BUTTON & FIRST-VISIT INVITE CARD
+   ========================================================================== */
+.invite-copy-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  border-color: rgba(207, 162, 74, 0.55);
+  color: #f0d084;
+  transition: background 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+
+.invite-copy-btn:hover:not(:disabled) {
+  background: rgba(207, 162, 74, 0.16);
+  border-color: #f0d084;
+  color: #ffffff;
+}
+
+.invite-copy-btn.is-copied {
+  background: rgba(16, 185, 129, 0.2);
+  border-color: rgba(52, 211, 153, 0.72);
+  color: #6ee7b7;
+}
+
+.invite-welcome-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.invite-welcome-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+}
+
+.invite-welcome-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+  border-radius: 5px;
+  background: rgba(207, 162, 74, 0.16);
+  border: 1px solid rgba(207, 162, 74, 0.55);
+  color: #f0d084;
+}
+
+.invite-welcome-title {
+  font-size: 16px;
+  font-weight: 800;
+  color: #f8fafc;
+  letter-spacing: 0.02em;
+}
+
+.invite-welcome-sub {
+  margin-top: 2px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: #cbd5e1;
+}
+
+.invite-welcome-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.invite-join-cta {
+  padding: 13px 16px;
+}
+
+.invite-dismiss-btn {
+  align-self: center;
+  padding: 4px 8px;
+  border: none;
+  background: transparent;
+  color: #94a3b8;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.invite-dismiss-btn:hover {
+  color: #e2e8f0;
+}

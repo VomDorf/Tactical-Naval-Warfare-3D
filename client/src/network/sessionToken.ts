@@ -49,6 +49,15 @@ export function restorePlayerToken(rawToken: string): { ok: true; token: string;
   return { ok: true, token: cleaned, tag: derivePlayerTag(cleaned) };
 }
 
+export function hasStoredPlayerName(): boolean {
+  try {
+    const stored = window.localStorage.getItem(NAME_STORAGE_KEY);
+    return Boolean(stored && stored.trim().length >= 2);
+  } catch {
+    return false;
+  }
+}
+
 export function getStoredPlayerName(): string {
   try {
     const stored = window.localStorage.getItem(NAME_STORAGE_KEY);
